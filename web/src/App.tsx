@@ -31,7 +31,7 @@ import {
 } from "./components/SettingsDialog";
 import { DrawToolRail } from "./components/DrawToolRail";
 import { IndicatorsPanel } from "./components/IndicatorsPanel";
-import { NotesPanel } from "./components/NotesPanel";
+import { InstrumentHeader } from "./components/InstrumentHeader";
 import { StatusBar } from "./components/StatusBar";
 import { Toolbar } from "./components/Toolbar";
 import { Watchlist } from "./components/Watchlist";
@@ -49,12 +49,7 @@ import {
   FLOW_REFRESH_MS,
 } from "./lightweight";
 
-import { perDayCounts } from "./chart/dayCounts";
-import {
-  hasDailyBackfill,
-  isDailyGrainStamp,
-  scheduleFrom,
-} from "./chart/sessions";
+import { scheduleFrom } from "./chart/sessions";
 import { isOffered, timeframeShort } from "./chart/timeframes";
 import { definitionFor } from "./indicators/registry";
 import {
@@ -90,20 +85,6 @@ function isCalendarRung(resolution: Resolution): boolean {
 }
 
 /**
- * Rungs where a missing bucket is a workable no-trade hole to mark.
- *
- * A minute chart already has a bucket for every expected minute, and filling
- * it would replace a measured print gap with hundreds of synthetic bars. The
- * 5m-and-coarser intraday rungs are where the six/twelve/twenty-four-bucket
- * session grid is meaningful.
- */
-function isFlatFillRung(resolution: Resolution): boolean {
-  return resolution === "5m" || resolution === "10m"
-    || resolution === "15m" || resolution === "30m"
-    || resolution === "1h" || resolution === "4h";
-}
-
-/**
  * Every intraday rung reads the same recorded session span.
  *
  * These used to shrink as the bar interval shrank, so switching from 15m to
@@ -111,7 +92,7 @@ function isFlatFillRung(resolution: Resolution): boolean {
  * sees time, not a target bar count: the same symbol and the same sessions
  * must be behind every rung. The service's own limit still caps the payload.
  */
-const INTRADAY_SESSIONS = 20;
+const INTRADAY_SESSIONS = 40;
 
 function spanFor(resolution: Resolution): number {
   switch (resolution) {
@@ -153,40 +134,19 @@ export function limitFor(resolution: Resolution): number {
     // The minute and five-minute rungs carry the decade too (some 2,460
     // daily rows behind 4,700 recorded minutes), so their cap has to hold
     // both or the oldest years are cut off the left of the chart.
-    case "1s": case "10s": case "1m": return 8_000;
-    case "5m": return 4_800;
-    case "10m": case "15m": case "30m": return 4_200;
-    case "1h": case "4h": return 3_400;
+    // Forty sessions of a liquid scrip is some 14,000 minutes, so the minute
+    // rung's cap has to hold them or the oldest sessions are cut off the left
+    // of the chart the moment the span widened.
+    case "1s": case "10s": case "1m": return 15_000;
+    // The coarse rungs carry the deep store's years behind the archived
+    // sessions too, so their caps have to hold a year or more of history.
+    case "5m": return 9_000;
+    case "10m": case "15m": case "30m": return 8_000;
+    case "1h": case "4h": return 8_000;
     case "1D": return 2_800;
     case "1W": case "1M":
     // Legacy spellings a pre-v3 deployment still answers behind aliases.
     case "1d": case "session": return 4_500;
-  }
-}
-
-/**
- * Age of the newest bar beyond which a chart in play is warned about
- * (minutes), by rung. A fixed dozen minutes lies about the coarse rungs:
- * a 1h bar is expected to sit up to an hour old mid-run, and a daily
- * session's own bar ages all day while the market is open. The threshold
- * rides the rung: a bar's step plus the same fifteen minutes of grace a
- * 1m chart used to get, so honesty scales instead of the bar chart's
- * clock.
- */
-function staleFor(resolution: Resolution): number {
-  switch (resolution) {
-    case "1s": return 3;
-    case "10s": return 6;
-    case "1m": case "5m": return 12;
-    case "10m": return 22;
-    case "15m": return 30;
-    case "30m": return 45;
-    case "1h": return 75;
-    case "4h": return 255;
-    case "1D": return 375;   // the band ran its length and a quarter more
-    case "1W": return 720;
-    case "1M": return 3_000;
-    case "1d": case "session": return 375;
   }
 }
 
@@ -207,8 +167,8 @@ const LAST_SYMBOL_KEY = "charts-symbol";
 /** The same, for a tape with no per-minute split. */
 const EMPTY_DELTA: readonly DeltaMinute[] = [];
 
-/** The list a reader starts with: the two breadth indexes the tape computes. */
-const DEFAULT_WATCHLIST: readonly string[] = ["KSE100", "KMIALLSHR"];
+/** The list a reader starts with: the exchange's own KSE100 level. */
+const DEFAULT_WATCHLIST: readonly string[] = ["KSE100"];
 
 function readWatchlist(): string[] {
   try {
@@ -216,8 +176,12 @@ function readWatchlist(): string[] {
     if (raw !== null) {
       const parsed: unknown = JSON.parse(raw);
       if (Array.isArray(parsed)) {
-        return parsed.filter((item): item is string =>
-          typeof item === "string" && item.length > 0).slice(0, 64);
+        const kept = parsed.filter((item): item is string =>
+          typeof item === "string" && item.length > 0
+          && item.trim().toUpperCase() !== "KMIALLSHR").slice(0, 64);
+        if (kept.length > 0) {
+          return kept;
+        }
       }
     }
   } catch {
@@ -312,6 +276,11 @@ const JUST_LIVE = "";
 export function App() {
   const client = useMemo(() => new ChartClient(), []);
   const initial = useMemo(hash, []);
+  // A weekend or a holiday has no session of its own. The stored sessions
+  // are the work, so the first closed boot opens the newest one instead of an
+  // empty live chart. One pick only: choosing "this session (live)" later is
+  // the reader's decision and is never overridden.
+  const bootDayPicked = useRef(false);
   const [symbol, setSymbol] = useState(
     () => initial.symbol.length > 0 ? initial.symbol : readLastSymbol(),
   );
@@ -327,16 +296,26 @@ export function App() {
   // named, otherwise whichever session the tape actually kept.
   const [flowDay, setFlowDay] = useState("");
   const [sessions, setSessions] = useState<readonly SessionRow[]>([]);
+  /** The exchange's current day, as the service reports it; the calendar's
+   * anchor and its ten-year floor both come from here. */
+  const [today, setToday] = useState("");
   const [bootError, setBootError] = useState<string | null>(null);
+  /** The service's session list has answered (or failed): the boot may pick. */
+  const [sessionsReady, setSessionsReady] = useState(false);
+  /**
+   * The boot has decided which chart to open.
+   *
+   * Until this is true the chart asks the service for nothing. Opening at the
+   * minute rung and then switching to the stored daily session used to cost a
+   * full fifteen-thousand-bar minute span that was thrown away before it could
+   * be drawn, which is most of the wait between clicking the app and seeing a
+   * candle.
+   */
+  const [bootSettled, setBootSettled] = useState(false);
   const [catalogueLoading, setCatalogueLoading] = useState(true);
   const [indicatorsOpen, setIndicatorsOpen] = useState(true);
-  const [detailsOpen, setDetailsOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [screenerOpen, setScreenerOpen] = useState(false);
-  // The flat grid is useful enough to open with, but never silently: every
-  // synthetic bucket is grey, carries zero volume and is counted in the
-  // status bar, and this switch turns it off for a real-bars-only chart.
-  const [fillFlat, setFillFlat] = useState(true);
   const [watch, setWatch] = useState<readonly string[]>(readWatchlist);
   const indicators = useIndicators();
   const [appearance, setAppearance, resetAppearance] = useAppearance();
@@ -359,6 +338,23 @@ export function App() {
   const onDrawingComplete = useCallback((drawing: Drawing) => {
     setDrawings((current) => {
       const next = [...current, drawing];
+      saveDrawings(drawingKey, next);
+      return next;
+    });
+  }, [drawingKey]);
+  // One kept drawing moved or reshaped: the notebook keeps its id and order.
+  const onDrawingChange = useCallback((drawing: Drawing) => {
+    setDrawings((current) => {
+      const next = current.map((item) =>
+        (item.id === drawing.id ? drawing : item));
+      saveDrawings(drawingKey, next);
+      return next;
+    });
+  }, [drawingKey]);
+  // One line deleted, not the page.
+  const onDrawingDelete = useCallback((id: string) => {
+    setDrawings((current) => {
+      const next = current.filter((item) => item.id !== id);
       saveDrawings(drawingKey, next);
       return next;
     });
@@ -436,6 +432,10 @@ export function App() {
               ? `${error.category}: ${error.detail}`
               : String(error),
           );
+          // A service that cannot answer at all must not leave the chart
+          // waiting for a decision that will never come: try the fetch, and
+          // let the chart itself show the failure.
+          setBootSettled(true);
         }
       });
     client
@@ -443,9 +443,15 @@ export function App() {
       .then((report) => {
         if (!cancelled) {
           setSessions(report.sessions);
+          setToday(report.today);
+          setSessionsReady(true);
         }
       })
-      .catch(() => undefined);
+      .catch(() => {
+        if (!cancelled) {
+          setSessionsReady(true);
+        }
+      });
     return () => {
       cancelled = true;
     };
@@ -468,6 +474,36 @@ export function App() {
     }
   }), FEED_HEALTH_REFRESH_MS);
 
+  // A closed exchange has no live session to open: on a weekend or a holiday
+  // the newest stored session is the only answer the data can give. Pick the
+  // chart once, from the service's own facts, so the first request is the one
+  // that gets drawn; a live weekday is untouched because today has a session
+  // row of its own.
+  useEffect(() => {
+    if (bootDayPicked.current || day.length > 0) {
+      return;
+    }
+    if (feedHealth === null || !sessionsReady) {
+      return;
+    }
+    if (feedHealth.market.trading_day || sessions.some((row) => row.current)) {
+      // A live weekday keeps the rung it booted on; there is nothing to pick.
+      setBootSettled(true);
+      return;
+    }
+    // Nothing to open: a weekend, a holiday, or a store that keeps only
+    // sessions it has already banked. The daily rung is the only one that can
+    // show the whole record, so the boot lands on the decade rather than
+    // asking for a minute span of a session that has finished. Read the
+    // offered rungs from the health answer itself: the `resolutions` state is
+    // set in the same batch and can still hold the fallback here.
+    if (feedHealth.resolutions.includes("1D")) {
+      setResolution("1D");
+    }
+    bootDayPicked.current = true;
+    setBootSettled(true);
+  }, [day, feedHealth, sessions, sessionsReady, symbol]);
+
   // The catalogue with the chosen session's own facts, for the watchlist.
   useEffect(() => {
     let cancelled = false;
@@ -482,8 +518,14 @@ export function App() {
           // watchlist; only when there is none does the session's own most
           // traded symbol answer.
           const first = openingSymbol(items);
+          // A remembered symbol can leave the catalogue (an index row removed,
+          // a bond the daily table used to name). Never strand the chart on a
+          // name the service no longer answers for.
           setSymbol((current) =>
-            current.length > 0 ? current : (first?.symbol ?? ""));
+            current.length > 0
+              && items.some((row) => row.symbol === current)
+              ? current
+              : (first?.symbol ?? ""));
         }
       })
       .catch(() => {
@@ -545,7 +587,7 @@ export function App() {
     limit: limitFor(resolution),
     days: day.length === 0 && !isCalendarRung(resolution)
       ? spanFor(resolution) : undefined,
-    fill: fillFlat && isFlatFillRung(resolution) ? "flat" : undefined,
+    enabled: bootSettled,
   });
   // The tape's own per-minute buy/sell split, for the volume-delta pane. A
   // live multi-day chart reads the merged span (days, unnamed), so every
@@ -567,26 +609,33 @@ export function App() {
   const [paneFullKey, setPaneFullKey] = useState("");
   const paneFull = paneFullKey === paneIdentity;
   const paneDays = paneFull ? paneSpan : (paneSpan > 1 ? 1 : paneSpan);
+  // A calendar rung has no minute tape to split: asking for its delta would
+  // only produce an empty answer and a failed request on the console.
+  const intradayRung = !isCalendarRung(resolution);
   const delta = useDelta(client, symbol,
     day.length === 0 ? "" : (feed.meta.session?.day ?? day),
-    symbol.length > 0 && panesReady, AUXILIARY_POLL_MS, paneDays);
+    symbol.length > 0 && panesReady && intradayRung,
+    AUXILIARY_POLL_MS, paneDays);
 
   // The venue's own book, for the plate under the volume split: a cadence
-  // read that stops with the stored session and with the hidden tab.
+  // read only while the chart's own session is today's running one. A
+  // stored or daily-only session has a final observation, so it is fetched
+  // once instead of being polled forever for a book that cannot move.
   const book = useBook(client, symbol, feed.meta.session?.day ?? day,
-    day.length === 0);
+    day.length === 0 && (feed.meta.session?.current ?? false));
 
   // The tape's own print ledger: every order as it came, on the five-second
   // machine budget. A stored drawn-from-archive session never grows, so
   // asking for its ledger would only read a file that is gone.
   const prints = usePrints(client, symbol, feed.meta.session?.day ?? day,
-    symbol.length > 0 && panesReady
+    symbol.length > 0 && panesReady && intradayRung
       && !(feed.meta.session?.archived ?? false),
     AUXILIARY_POLL_MS, paneDays);
 
   // Both quick answers decided the first paint; ask for the full span only
   // after they have landed, so the two requests never overlap.
-  const printsApplicable = !(feed.meta.session?.archived ?? false);
+  const printsApplicable = intradayRung
+    && !(feed.meta.session?.archived ?? false);
   useEffect(() => {
     if (!paneFull && paneSpan > 1 && delta.report !== null
         && (prints.report !== null || prints.error !== null
@@ -623,49 +672,8 @@ export function App() {
     window.location.hash = next.length > 0 ? `${symbol}/${next}` : symbol;
   }, [symbol]);
 
-  const bars = feed.meta.payload?.bar_count ?? feed.series.length;
-  const syntheticBars = useMemo(
-    () => feed.meta.payload?.bars.reduce(
-      (total, bar) => total + (bar.synthetic === true ? 1 : 0), 0) ?? 0,
-    [feed.meta.payload],
-  );
-  const dailyBars = useMemo(() => {
-    if (!hasDailyBackfill(resolution)) {
-      return 0;
-    }
-    let total = 0;
-    for (const bar of feed.meta.payload?.bars ?? []) {
-      if (bar.daily === true) {
-        total += 1;
-      } else if (bar.daily === undefined) {
-        // An older service sends no grain flag; the noon stamp is then the
-        // only statement of it there is.
-        const at = Date.parse(bar.t);
-        if (Number.isFinite(at) && isDailyGrainStamp(at)) {
-          total += 1;
-        }
-      }
-    }
-    return total;
-  }, [feed.meta.payload, resolution]);
-  // What a reader checks a session break against: how many candles each date
-  // actually holds, oldest first. One backward pass over the payload's own
-  // bars, memoised on that payload.
-  // A daily context row is a whole session, not a candle of this rung: it is
-  // named by the "daily context" count, not listed as a date's candle block.
-  const dayCounts = useMemo(
-    () => perDayCounts(
-      (feed.meta.payload?.bars ?? []).filter((bar) => bar.daily !== true),
-      6,
-      resolution,
-      sessionSchedule,
-    ),
-    [feed.meta.payload, resolution, sessionSchedule],
-  );
-  const fillMode = fillFlat && isFlatFillRung(resolution);
+
   const session = feed.meta.session;
-  const missingMinutes = feed.meta.gaps.reduce(
-    (total, gap) => total + Math.round(gap.minutes), 0);
 
   const emptyNote = useMemo(() => {
     if (symbol.length === 0) {
@@ -677,13 +685,13 @@ export function App() {
     if (session !== null && session.note.length > 0) {
       return session.note;
     }
-    return `No bar exists for ${symbol} in this session yet. That is an absence ` +
-      `of data, not a price of zero.`;
+    return `No Bar Exists For ${symbol} In This Session Yet. That Is An Absence ` +
+      `Of Data, Not A Price Of Zero.`;
   }, [feed.meta.payload, session, symbol]);
 
   const sessionLabel = session === null || session.day.length === 0
     ? "No session reported."
-    : `${session.day}${session.archived ? ", stored session" : ""}.`;
+    : `${session.day}${session.archived ? ", Stored Session" : ""}.`;
 
   return (
     <div className="app app--with-watchlist">
@@ -692,9 +700,10 @@ export function App() {
         resolution={resolution}
         onResolution={setResolution}
         resolutions={resolutions}
-        day={day}
         onDay={chooseDay}
         sessions={sessions}
+        today={today}
+        drawnDay={session?.day ?? day}
         onRefresh={feed.refresh}
         busy={feed.status === "loading"}
         indicatorsOpen={indicatorsOpen}
@@ -703,8 +712,6 @@ export function App() {
         onOpenSettings={() => setChartSettingsOpen(true)}
         screenerOpen={screenerOpen}
         onToggleScreener={() => setScreenerOpen((open) => !open)}
-        fillFlat={fillMode}
-        onToggleFillFlat={() => setFillFlat((on) => !on)}
       />
 
       {/* The studies sit in a strip above the chart, not in a side column:
@@ -725,6 +732,16 @@ export function App() {
         />
 
         <main className="app__main">
+          {/* The instrument states itself before the candles do: the scrip,
+              its last price, the move against the previous close, and the
+              session's own open, high, low, prior close and volume. */}
+          <InstrumentHeader
+            symbol={symbol}
+            row={rows.find((item) => item.symbol === symbol)}
+            flow={flow.get(symbol)}
+            live={day.length === 0 && !(feed.meta.session?.archived ?? false)}
+            loading={catalogueLoading}
+          />
           <ChartCanvas
             series={feed.series}
             gaps={feed.meta.gaps}
@@ -745,49 +762,15 @@ export function App() {
             drawings={drawings as readonly Drawing[]}
             drawingsHidden={drawingsHidden}
             onDrawingComplete={onDrawingComplete}
+            onDrawingChange={onDrawingChange}
+            onDrawingDelete={onDrawingDelete}
             appearance={appearance}
           />
           <StatusBar
-            status={feed.status}
-            resolution={resolution}
             market={feed.meta.market}
-            symbol={feed.meta.symbol || symbol}
-            day={session?.day ?? day}
-            sessionNote={session?.note ?? ""}
-            archived={session?.archived ?? false}
-            captureName={session?.source ?? ""}
-            sha256={session?.capture?.sha256 ?? ""}
-            bars={bars}
-            syntheticBars={syntheticBars}
-            dailyBars={dailyBars}
-            firstBarAt={feed.meta.payload?.bars[0]?.t ?? ""}
-            dayCounts={dayCounts.days}
-            earlierDays={dayCounts.earlierDays}
-            fillMode={fillMode}
-            gaps={feed.meta.gaps.length}
-            missingMinutes={missingMinutes}
-            sourceLabel={feed.meta.source?.label ?? ""}
-            delaySeconds={feed.meta.source?.delay_seconds ?? 0}
-            lastBarAt={feed.meta.payload?.bars.at(-1)?.t ?? ""}
-            asOf={feed.meta.payload?.as_of ?? ""}
-            volumeAvailable={session?.volume_available ?? false}
-            staleAfterMinutes={staleFor(resolution)}
-            ordersTotal={flow.get(symbol)?.orders ?? null}
             error={feed.error ?? (bootError === null ? null
               : { category: "INTERNAL", detail: bootError })}
-            details={detailsOpen}
-            tape={feedHealth?.tape}
-            recorder={feedHealth?.recorder}
           />
-          <button
-            type="button"
-            className="app__details-toggle"
-            aria-expanded={detailsOpen}
-            onClick={() => setDetailsOpen((open) => !open)}
-          >
-            {detailsOpen ? "hide data detail" : "show data detail"}
-          </button>
-          {detailsOpen ? <NotesPanel meta={feed.meta} /> : null}
           {screenerOpen ? (
             <Screener
               rows={rows}

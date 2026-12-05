@@ -63,8 +63,12 @@ export function useBook(
     };
     if (visible) {
       // Keep a successful quote on temporary tab refocus while the fresh
-      // request is in flight; discard it only when the chart identity changes.
-      if (reportRef.current !== null && reportRef.current.symbol !== symbol) {
+      // request is in flight, but never let one stock's bid/ask sit under a
+      // new symbol or a different session while that answer is loading.
+      const shown = reportRef.current;
+      if (shown !== null
+          && (shown.symbol !== symbol
+            || (day.length > 0 && shown.day !== day))) {
         reportRef.current = null;
         setReport(null);
       }

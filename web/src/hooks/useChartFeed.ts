@@ -25,7 +25,7 @@
  *    drawn under another symbol's name.
  */
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { ApiError, type ChartClient, type StreamState } from "../api/client";
 import type {
@@ -112,8 +112,18 @@ export function useChartFeed(
     backfillDays?: number | undefined;
     /** Marked flat buckets for missing no-trade session buckets. */
     fill?: "flat" | undefined;
+    /**
+     * Hold the fetch back until the caller knows what to ask for.
+     *
+     * The boot reads the service's facts first (which rungs it offers, which
+     * session is live). Asking before that answer lands used to fire a
+     * fifteen-thousand-bar minute request for a chart that was about to become
+     * a daily one, and every cancelled request still cost a full payload.
+     */
+    enabled?: boolean;
   } = {},
 ): FeedState {
+  const enabled = options.enabled ?? true;
   const day = options.day ?? "";
   const days = Math.max(0, Math.floor(options.days ?? 0));
   const backfill = Math.max(0, Math.floor(options.backfillDays ?? 0));
@@ -134,21 +144,34 @@ export function useChartFeed(
   // A stream kept open for a tab nobody is looking at is work for its own
   // sake: closing it on hide and reopening on return costs one snapshot.
   const visible = useVisibility();
+  // What series the chart currently holds. A re-run of the fetch effect for
+  // anything but a new identity - a visibility flip, a manual refresh - must
+  // not throw those bars away: the plate would blank and the reader would be
+  // left looking at an empty frame after switching tabs for a second.
+  const identity = `${symbol}|${resolution}|${day}|${days}|${limit}|`
+    + `${backfill}|${fill ?? ""}`;
+  const loadedIdentity = useRef("");
 
   const bump = useCallback(() => setVersion((value) => value + 1), []);
 
   useEffect(() => {
-    if (symbol.length === 0) {
+    if (!enabled || symbol.length === 0) {
       return;
     }
     let cancelled = false;
     let historyReady = false;
     const controller = new AbortController();
-    series.clear();
-    setMeta(EMPTY_META);
-    setStatus("loading");
-    setError(null);
-    bump();
+    // Only a new chart clears what is on screen. Staying on the same chart
+    // keeps its bars painted while the next answer is in flight.
+    const fresh = loadedIdentity.current !== identity;
+    loadedIdentity.current = identity;
+    if (fresh) {
+      series.clear();
+      setMeta(EMPTY_META);
+      setStatus("loading");
+      setError(null);
+      bump();
+    }
 
     const adopt = (payload: ChartPayload, spanFacts = false) => {
       series.upsertMany(payload.bars);
@@ -231,7 +254,8 @@ export function useChartFeed(
       return () => {
         cancelled = true;
         controller.abort();
-        series.clear();
+        // The bars stay: this teardown is a hidden tab coming back, not a
+        // different chart.
       };
     }
 
@@ -268,10 +292,9 @@ export function useChartFeed(
       cancelled = true;
       controller.abort();
       handle.close();
-      series.clear();
     };
   }, [client, symbol, resolution, limit, day, days, backfill, fill, series,
-    bump, manual, visible]);
+    bump, manual, visible, enabled]);
 
   const refresh = useCallback(() => setManual((value) => value + 1), []);
 

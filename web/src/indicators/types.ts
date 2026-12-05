@@ -13,7 +13,8 @@ export type IndicatorPlacement = "overlay" | "pane";
 export interface ParamDef {
   readonly key: string;
   readonly label: string;
-  readonly kind: "number" | "text";
+  /** A toggle is stored as 1 or 0, so a spec stays plain JSON. */
+  readonly kind: "number" | "text" | "toggle";
   readonly default: number | string;
   readonly min?: number;
   readonly max?: number;

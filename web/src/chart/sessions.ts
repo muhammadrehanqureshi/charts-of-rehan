@@ -24,10 +24,10 @@
  *    session rules and whether it may carry daily EOD rows. A `Record` over
  *    the `Resolution` union means a new rung cannot compile without an
  *    answer, so no rung silently renders with a different rule set.
- *  - **One rule.** A rule is drawn wherever `(Karachi day, session band)`
- *    changes, for every intraday rung. Band membership is computed from
- *    integer day and minute arithmetic, so the pass allocates nothing per bar
- *    while a long history is being replayed.
+ *  - **One rule.** A rule is drawn wherever the Karachi date changes, for
+ *    every intraday rung: `dayBreaks` is the chart's law. The exchange's own
+ *    Friday lunch is a gap inside one date, so it never divides a block -
+ *    the candles between two rules are exactly one session of the rung.
  */
 
 import type { Resolution } from "../api/types";
@@ -125,6 +125,20 @@ export function hasSessionBreaks(resolution: Resolution): boolean {
 export function hasDailyBackfill(resolution: Resolution): boolean {
   return RUNG_POLICY[resolution]?.calendarGrain ?? false;
 }
+
+/**
+ * Is this rung a calendar series: one bar per session, no intraday clock?
+ *
+ * A 1D/1W/1M bar is stamped at Karachi noon so it sorts inside its own date.
+ * That stamp is a calendar position, not a trading moment, so every label on
+ * these rungs names the day and never prints a clock.
+ */
+export function isCalendarRung(resolution: Resolution): boolean {
+  return CALENDAR_RUNGS.has(resolution);
+}
+
+const CALENDAR_RUNGS: ReadonlySet<Resolution> =
+  new Set<Resolution>(["1D", "1d", "session", "1W", "1M"]);
 
 /** One session day as the service states it: a date and its trading bands. */
 export interface ScheduledDay {
@@ -483,7 +497,8 @@ function slotId(
 }
 
 /**
- * One rule per trading session, read from the rung's own candles.
+ * The chart's rule: one break per trading session, read from the rung's own
+ * candles.
  *
  * The candles between two rules are what matters: they must be exactly one
  * session of this rung, so a 1h block holds the session's six hours, a 30m
@@ -535,10 +550,13 @@ export function dayBreaks(
 /**
  * Every band change in a series, in bar order.
  *
- * The chart uses this: a date change is a break, and Friday's 12:00-14:32
- * lunch is a second session on the same date. The first intraday session is
- * still returned (with `first: true`) so callers can anchor it, but the
- * renderer does not draw a rule before the series begins.
+ * This is the finer-grained reading of a session list, kept for callers that
+ * want each band separately: a date change is a break, and Friday's
+ * 12:00-14:32 lunch is a second band on the same date. The chart itself does
+ * not use it - a rule there must bound exactly one session, so it asks
+ * `dayBreaks` instead. The first band is still returned (with `first: true`)
+ * so callers can anchor it, but the renderer draws no rule before the series
+ * begins.
  *
  * The rung's own policy is applied here, not by the caller: a calendar rung
  * yields no intraday rules even if a caller forgets to ask, which is the

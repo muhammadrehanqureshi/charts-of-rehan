@@ -304,6 +304,15 @@ function computeOne(spec: IndicatorSpec, data: SeriesData): IndicatorOutput {
           },
         };
       }
+      case "liquidityzones":
+      case "liquiditymtf": {
+        // Boxes, not a plot: the chart's overlay paints the zones from the
+        // same tape, so the study contributes no series to the panes.
+        return {
+          id: spec.id, type: spec.type, label, placement,
+          lines: [],
+        };
+      }
       case "formula": {
         const source = textParam(spec, "expr",
           "ema(close, 20) - ema(close, 50)");

@@ -22,6 +22,10 @@ const NUMBER = (
   step = 1,
 ): ParamDef => ({ key, label, kind: "number", default: value, min, max, step });
 
+/** An on/off input, stored as 1 or 0 so a spec stays plain JSON. */
+const TOGGLE = (key: string, label: string, value: boolean): ParamDef =>
+  ({ key, label, kind: "toggle", default: value ? 1 : 0 });
+
 export const COLORS: readonly string[] = [
   "#6ea8fe", "#d9a13b", "#2fbf71", "#e05252", "#b58cff",
   "#4dd0e1", "#f28e2b", "#9ccc65", "#f06292", "#90a4ae",
@@ -158,6 +162,37 @@ export const DEFINITIONS: readonly IndicatorDefinition[] = [
     lines: [],
   },
   {
+    type: "liquidityzones",
+    label: "Liquidity zones",
+    description: "Confirmed swing highs and lows as supply and demand bands, " +
+      "held to the right edge.",
+    placement: "overlay",
+    params: [
+      NUMBER("pivotLen", "pivot bars", 5, 2, 20),
+      NUMBER("halfAtr", "half-width (ATR)", 0.15, 0.05, 1, 0.05),
+      NUMBER("maxDistancePct", "max distance (%)", 8, 1, 30, 1),
+      NUMBER("zonesPerSide", "zones per side", 6, 1, 15),
+    ],
+    lines: [],
+  },
+  {
+    type: "liquiditymtf",
+    label: "REHAN2",
+    description: "Multi-timeframe liquidity zones: the latest confirmed 5m, 15m, " +
+      "30m and 1h swing highs and lows, as red BSL and green SSL boxes held to " +
+      "the right edge until price trades through them.",
+    placement: "overlay",
+    params: [
+      NUMBER("pivotStrength", "swing strength", 3, 2, 20),
+      NUMBER("minZoneTicks", "minimum box thickness (ticks)", 2, 1, 100),
+      TOGGLE("show5m", "show 5m", true),
+      TOGGLE("show15m", "show 15m", true),
+      TOGGLE("show30m", "show 30m", true),
+      TOGGLE("show1h", "show 1h", true),
+    ],
+    lines: [],
+  },
+  {
     type: "formula",
     label: "Custom formula",
     description: "Write an indicator with sma/ema/rsi/atr and arithmetic.",
@@ -173,6 +208,49 @@ export const DEFINITIONS: readonly IndicatorDefinition[] = [
     }],
     lines: [{ key: "value", label: "value" }],
     formula: true,
+  },
+];
+
+/**
+ * The owner's own studies, kept as named presets.
+ *
+ * A pasted Pine script is stored as one `formula` instance, so a preset holds
+ * nothing but the name, the colour and the source that instance opens with.
+ * The catalogue lists it by name, which is how the study survives a Reset and
+ * how it can be added back after a reader clears their saved chips - the
+ * script itself never lives only in one browser's storage.
+ */
+const REHAN1_SOURCE = [
+  'indicator("Rehan1", overlay=true)',
+  "float pivotHigh = ta.pivothigh(high, 5, 5)",
+  "box bHigh = box.new(left=bar_index-5, top=pivotHigh+0.5, " +
+    "right=bar_index, bottom=pivotHigh-0.5, extend=extend.right)",
+  "float pivotLow = ta.pivotlow(low, 5, 5)",
+  "box bLow = box.new(left=bar_index-5, top=pivotLow+0.5, " +
+    "right=bar_index, bottom=pivotLow-0.5, extend=extend.right)",
+  'plot(ema(close, 200), "Trend EMA")',
+].join("\n");
+
+export interface IndicatorPreset {
+  readonly id: string;
+  readonly label: string;
+  readonly description: string;
+  readonly color: string;
+  readonly placement: IndicatorPlacement;
+  readonly params: Readonly<Record<string, number | string>>;
+}
+
+export const PRESETS: readonly IndicatorPreset[] = [
+  {
+    id: "rehan1",
+    label: "REHAN1",
+    description: "Pivot supply and demand boxes held to the right edge, with " +
+      "a 200 EMA over price.",
+    color: "#d9a13b",
+    placement: "overlay",
+    // `name` is what the chip and the legend print, so it carries the same
+    // capitals as its catalogue label and as REHAN2 beside it.
+    params: { name: "REHAN1", expr: REHAN1_SOURCE },
   },
 ];
 
@@ -225,12 +303,46 @@ export function createIndicator(
   };
 }
 
-/** The volume delta study opens by default; price studies stay reader-added. */
+export function presetFor(id: string): IndicatorPreset | undefined {
+  return PRESETS.find((preset) => preset.id === id);
+}
+
+/**
+ * One new instance of a preset study. It is a `formula` spec, so the settings
+ * dialog edits its script exactly as it edits a pasted one.
+ */
+export function createPreset(
+  id: string,
+  options: { id?: string } = {},
+): IndicatorSpec | null {
+  const preset = presetFor(id);
+  if (preset === undefined) {
+    return null;
+  }
+  return createIndicator("formula", {
+    ...(options.id === undefined ? {} : { id: options.id }),
+    params: { ...preset.params },
+    color: preset.color,
+    placement: preset.placement,
+  });
+}
+
+/**
+ * What a fresh chart opens with: the volume delta strip, then REHAN1's pivot
+ * boxes and REHAN2's multi-timeframe zones - the owner's own studies, asked
+ * for by name, so they are on the plate from the first render rather than
+ * buried in the catalogue.
+ */
 export function initialIndicators(): IndicatorSpec[] {
   const delta = createIndicator("volumedelta", {
     id: "initial-volume-delta", color: "#089981",
   });
-  return delta === null ? [] : [delta];
+  const rehan1 = createPreset("rehan1", { id: "initial-rehan1" });
+  const liquidity = createIndicator("liquiditymtf", {
+    id: "initial-liquidity-mtf", color: "#f23645",
+  });
+  return [delta, rehan1, liquidity]
+    .filter((spec): spec is IndicatorSpec => spec !== null);
 }
 
 export function placementOf(spec: IndicatorSpec): IndicatorPlacement {

@@ -40,6 +40,7 @@ import json
 import math
 import sys
 import threading
+import time
 from collections.abc import Sequence
 from datetime import date, datetime, timedelta
 from pathlib import Path
@@ -66,7 +67,9 @@ from charts.pane_cache import PaneCache, PaneCacheError  # noqa: E402
 from charts.contract import (  # noqa: E402
     RESOLUTION_MINUTE, SOURCE_TAPE, Bar, ContractError, SourceInfo,
 )
+from charts import psx_intraday  # noqa: E402
 from charts.eod import EodStore, decade_start  # noqa: E402
+from charts.deep_history import DeepHistory  # noqa: E402
 from charts.ratelimit import UpstreamError  # noqa: E402
 
 #: The KMIALL universe, in the order it is looked for: this project's own copy
@@ -107,6 +110,20 @@ SOURCE_ARCHIVE = SourceInfo(
 INDEX_KSE100 = "KSE100"
 INDEX_KMIALLSHR = "KMIALLSHR"
 INDEX_SYMBOLS = (INDEX_KSE100, INDEX_KMIALLSHR)
+
+#: Which stored deep rung answers each chart rung. The deep store keeps the
+#: feed's own 5, 15 and 60 minute series; 30m and 4h are folded from the rung
+#: directly beneath them, by the same rule every other fold uses.
+DEEP_SOURCE_RUNGS: dict[str, str] = {
+    "5m": "5m", "10m": "5m", "15m": "15m", "30m": "15m",
+    "1h": "1h", "4h": "1h",
+}
+#: The indexes this service exposes as charts. The all-shares index is the
+#: universe, not a chart: its member scrips are the charts, and the index row
+#: only duplicated the catalogue. The parser still understands ALLSHR frames
+#: for an older capture, but the served catalogue, the warmer and the health
+#: answer name KSE100 alone.
+SERVED_INDEX_SYMBOLS = (INDEX_KSE100,)
 INDEX_WEIGHT_LIMIT = 100
 
 SOURCE_INDEX = SourceInfo(
@@ -341,6 +358,21 @@ def eod_index_daily(store: EodStore, symbol: str, *,
     return out
 
 
+def _previous_close(rows: dict[str, dict], symbol: str) -> float | None:
+    """One symbol's previous close from a stored daily table, or None."""
+    row = rows.get(symbol.strip().upper())
+    if row is None:
+        return None
+    close = row.get("c")
+    if close is None:
+        return None
+    try:
+        value = float(close)
+    except (TypeError, ValueError):
+        return None
+    return value if value > 0 else None
+
+
 class TapeSource:
     """One session's broker tape, exposed as minute bars, by day."""
 
@@ -352,6 +384,7 @@ class TapeSource:
                  indices_dir: Path | str | None = None,
                  cache_path: Path | str | None = None,
                  pane_cache_path: Path | str | None = None,
+                 deep_dir: Path | str | None = None,
                  day: date | str | None = None) -> None:
         self._clock = clock
         self._universe_path = Path(universe_path) if universe_path else None
@@ -360,6 +393,10 @@ class TapeSource:
         self._archive = SessionArchive(archive_dir or DEFAULT_ARCHIVE_DIR)
         self._eod = EodStore(eod_dir or EodStore().root)
         self._indices = IndexStore(indices_dir)
+        #: The years of coarse bars behind the minute archive. One file per
+        #: scrip per rung, because a per-session archive cannot hold years of
+        #: history for the whole universe.
+        self._deep = DeepHistory(deep_dir)
         #: The disposable candle cache, or None when the caller did not ask
         #: for one. Off is the library default on purpose: a test or an
         #: embedder must never discover a cache file it did not name, and the
@@ -431,6 +468,17 @@ class TapeSource:
         self._delta_state: dict[tuple[str, str], dict] = {}
         #: Per-minute buy/sell volume for one symbol, cached like the prints.
         self._delta_cache: dict[tuple[str, str], tuple[tuple, list[dict]]] = {}
+        #: The exchange's own print bars for the current session, per symbol.
+        #: Keyed by (day, symbol); the value carries the moment it was read so
+        #: a live chart refreshes at most once a minute and a chart that is
+        #: not being looked at never fetches at all.
+        self._exchange_minutes: dict[tuple[str, str], tuple[float, list[Bar]]] = {}
+        self._exchange_lock = threading.Lock()
+        #: Minutes the exchange's print series contributed for a session and
+        #: symbol. The recording's own "it started late" caveats are stale
+        #: for that symbol once its morning has been filled, so the notes
+        #: consult this map before repeating them.
+        self._exchange_fill: dict[tuple[str, str], int] = {}
     # ------------------------------------------------------- configuration
     @property
     def archive(self) -> SessionArchive:
@@ -499,24 +547,59 @@ class TapeSource:
         # session. Facts follow the same fallback, so the watchlist and the
         # chart describe one session instead of two.
         facts_session = session
-        if (facts and self.capture_for(session) is None
+        # The universe follows the same fallback whether or not facts were
+        # asked for: a bar request for a symbol the daily store knows must not
+        # be refused because its row came from the calendar store rather than
+        # a today capture.
+        if (self.capture_for(session) is None
                 and self._archive.manifest(session) is None):
             stored = [day for day in self._available_days()
                       if self._archive.symbols(day)]
             if stored:
                 facts_session = stored[-1]
+            elif self._eod.days():
+                # No recording at all (a fresh checkout, or a weekend after
+                # the archive was deleted): the daily store still holds the
+                # market's own rows, and its newest day is the session the
+                # watchlist can honestly describe.
+                try:
+                    facts_session = date.fromisoformat(self._eod.days()[-1])
+                except ValueError:
+                    pass
         index_rows = []
-        for symbol in INDEX_SYMBOLS:
+        for symbol in SERVED_INDEX_SYMBOLS:
             rail = self.source_info(symbol, day=session)
             index_rows.append({"symbol": symbol, "source": rail.id,
                                "listed": True, "index": True})
+        # Every branch below is filtered by the KMIALLSHR membership: a
+        # capture can carry a bond, an ETF or the month's future, and the
+        # daily table carries all three, but only the member scrips are
+        # charts. An explicit ``universe_path`` is the caller's own list.
+        members = self._members()
+        universe, _notes = self._universe_for(
+            session, self.capture_for(session))
         rows = [{"symbol": symbol, "source": SOURCE_TAPE, "listed": True}
-                for symbol in self._universe_for(
-                    session, self.capture_for(session))[0]]
+                for symbol in universe
+                if not members or symbol in members]
         known = {row["symbol"] for row in rows}
         for symbol in self._archive.symbols(session):
+            if members and symbol not in members:
+                continue
             if symbol not in known:
                 rows.append({"symbol": symbol, "source": SOURCE_TAPE,
+                             "listed": False})
+                known.add(symbol)
+        # The daily store names every scrip that traded in its session. A
+        # weekend checkout with no capture still has a market to list, so the
+        # catalogue must not collapse to the index alone while hundreds of
+        # real daily rows sit on disk. The rows are narrowed to the
+        # KMIALLSHR membership, because the table also holds ETFs, T-bills
+        # and the month's futures, none of which is a chart.
+        for symbol in self._eod.read(facts_session):
+            if members and symbol not in members:
+                continue
+            if symbol not in known:
+                rows.append({"symbol": symbol, "source": "psx_eod",
                              "listed": False})
                 known.add(symbol)
         try:
@@ -525,21 +608,54 @@ class TapeSource:
             tape = None
         if tape is not None:
             for symbol in sorted(tape.bars):
+                if members and symbol not in members:
+                    continue
                 if symbol not in known:
                     rows.append({"symbol": symbol, "source": SOURCE_TAPE,
                                  "listed": False})
                     known.add(symbol)
         if not facts:
             return rows + index_rows
+        # The change a watchlist prints is measured against the previous
+        # session's close, not this session's first print: one directory read
+        # for the whole catalogue, then the daily store's own per-day cache
+        # answers every symbol in it.
+        previous = self._previous_eod_rows(facts_session)
         for row in rows:
             row.update(self._facts_for(facts_session, row["symbol"]))
+            row["prev_close"] = _previous_close(previous, row["symbol"])
         rows.sort(key=lambda row: (not row.get("bars", 0), row["symbol"]))
         for row in index_rows:
             row.update(self._facts_for(facts_session, row["symbol"]))
+            # An index has no row in the daily table: its change base is the
+            # exchange's own last level of the newest day banked before this
+            # session, never the equal-weight proxy, whose scale differs.
+            row["prev_close"] = (_previous_close(previous, row["symbol"])
+                                 or self._previous_index_close(
+                                     row["symbol"], facts_session))
         # The indexes stay at the end in the wire catalogue; the UI lifts them
         # to the top where a reader expects them. Keeping the traded symbols
         # first here preserves the documented ordering for existing clients.
         return rows + index_rows
+
+    def _members(self) -> set[str]:
+        """The KMIALLSHR names the catalogue is allowed to list.
+
+        A caller that pinned ``universe_path`` owns its list (tests and a
+        deliberately pinned deployment), so no second filter is applied.
+        The default deployment uses the exchange's cached membership, with
+        the tracked recorder universe as the offline fallback; either way a
+        bond, ETF or month future from a tape or the daily table is not a
+        chart.
+        """
+        if self._universe_path is not None:
+            return set()
+        from charts.universe import cached_members
+
+        members = cached_members()
+        if members:
+            return members
+        return set(read_universe())
 
     def _facts_for(self, session: date, symbol: str) -> dict:
         """What the chartable session holds for one symbol, measured.
@@ -567,15 +683,60 @@ class TapeSource:
                     rows = self._index_intraday(symbol, session, "1m")
                 except UpstreamError:
                     rows = []
+            if not rows:
+                # No capture and no index frame: the daily store's own rows
+                # still give the index a measured calendar bar, the same one
+                # a 1D chart draws from its breadth proxy.
+                try:
+                    daily = self._eod_index_calendar(symbol)
+                except UpstreamError:
+                    daily = []
+                rows = [bar for bar in daily
+                        if bar.t[:10] == session.isoformat()]
+                return self._facts_from_rows(rows, session, daily_only=bool(rows))
             return self._facts_from_rows(rows, session)
         try:
             rows = self._minute_history(symbol, session)
         except UpstreamError:
             rows = []
+        if not rows:
+            # No minute tape for this day: the exchange's daily row is still
+            # a measured session and gives the watchlist its open, range,
+            # close and volume instead of a blank row.
+            banked = self._eod.bar(session, symbol)
+            if banked is not None:
+                rows = [banked]
+                return self._facts_from_rows(rows, session, daily_only=True)
         return self._facts_from_rows(rows, session)
 
+    def _previous_eod_rows(self, session: date) -> dict[str, dict]:
+        """The newest stored daily table before ``session``.
+
+        The venue's own law is that a session's change is measured against
+        the previous session's close (the LDCP a portal prints), never against
+        the same session's first print. A scrip that opened higher and then
+        drifted down is still up on the day, so measuring against its own open
+        printed the opposite sign: PRL on 2026-12-01 opened 80.14 and traded
+        79.74, which read as -0.50% beside a venue that called it +0.33%.
+        An empty answer is honest and leaves the client on its open fallback.
+        """
+        floor = session.isoformat()
+        try:
+            days = self._eod.days()
+        except OSError:
+            return {}
+        for text in reversed(days):
+            if text >= floor:
+                continue
+            try:
+                return self._eod.read(text)
+            except (OSError, ValueError):
+                return {}
+        return {}
+
     @staticmethod
-    def _facts_from_rows(rows: Sequence[Bar], session: date) -> dict:
+    def _facts_from_rows(rows: Sequence[Bar], session: date,
+                         *, daily_only: bool = False) -> dict:
         """One measured report from the bars the chart will draw.
 
         The catalogue used to carry only the count, the two minutes and the
@@ -587,6 +748,17 @@ class TapeSource:
         if not rows:
             return {"bars": 0, "first": None, "last": None, "open": None,
                     "high": None, "low": None, "close": None, "volume": None,
+                    "day": session.isoformat()}
+        # A daily row carries the exchange's close, not a print time. Its
+        # stamp is calendar noon, so reporting it as the session's first or
+        # last trade would invent a midday print the tape never carried.
+        if daily_only:
+            return {"bars": len(rows), "first": None, "last": None,
+                    "open": rows[0].o,
+                    "high": round(max(row.h for row in rows), 4),
+                    "low": round(min(row.l for row in rows), 4),
+                    "close": rows[-1].c,
+                    "volume": round(sum(row.v for row in rows), 4),
                     "day": session.isoformat()}
         return {"bars": len(rows), "first": rows[0].t, "last": rows[-1].t,
                 "open": rows[0].o,
@@ -1123,8 +1295,7 @@ class TapeSource:
                           l=row.low, c=row.close, v=row.volume)
                 for row in rows]
 
-    @staticmethod
-    def _notes(tape: "tape_bars.TapeBars", symbol: str) -> list[str]:
+    def _notes(self, tape: "tape_bars.TapeBars", symbol: str) -> list[str]:
         """The tape's measured caveats, narrowed to this symbol.
 
         A caveat that names a symbol belongs to that symbol. A caveat that
@@ -1132,17 +1303,28 @@ class TapeSource:
         was read, which file answered, what the tape's first observation
         was), so it belongs to every chart drawn from that session: dropping
         it would hide the reason a series looks the way it does.
+
+        The one exception is the recording's own "started late" caveat: once
+        the exchange's print series has filled this symbol's missing minutes,
+        the earliest minutes *are* in the series, and repeating that they are
+        not would be a false statement about the chart on screen.
         """
         symbol = symbol.strip().upper()
+        filled = self._exchange_fill.get((tape.day.isoformat(), symbol), 0)
+        stale = ("start after the session open",
+                 "printed its first tape row after the session opened",
+                 "shares traded before the tape first saw",
+                 "had already traded before the tape first observed")
         lines = [line for line in tape.notes
-                 if symbol in line or not _names_a_symbol(line, tape)]
-        if symbol in tape.started_after_open:
+                 if (symbol in line or not _names_a_symbol(line, tape))
+                 and not (filled and any(mark in line for mark in stale))]
+        if symbol in tape.started_after_open and not filled:
             lines.append(
                 f"{symbol} printed its first tape row after the session "
                 f"opened, so the earliest minutes of the day are not in this "
                 f"series")
         pre = tape.pre_tape_volume.get(symbol)
-        if pre:
+        if pre and not filled:
             lines.append(
                 f"{pre:,} shares traded before the tape first saw {symbol}; "
                 f"they are not attributed to any minute bar")
@@ -1278,6 +1460,34 @@ class TapeSource:
         return self._indices.prune(before)
 
     # ------------------------------------------------------------- the wire
+    def deep_history(self, symbol: str, resolution: str, *,
+                     before: date, limit: int = 0) -> list[Bar]:
+        """The coarse series behind the archive, oldest first.
+
+        Only the rungs this store keeps can answer; a rung it does not hold
+        returns nothing and the chart keeps the sessions it has. Nothing at
+        or after ``before`` is returned, so the deep stretch and the archived
+        sessions can never carry the same day twice.
+        """
+        spec = ladder.spec_for(resolution)
+        rung = DEEP_SOURCE_RUNGS.get(spec.id)
+        if rung is None:
+            return []
+        try:
+            bars = self._deep.read(symbol.strip().upper(), rung)
+        except (OSError, ValueError):
+            return []
+        if not bars:
+            return []
+        if rung != spec.id:
+            bars = ladder.aggregate(bars, spec.id)
+        edge = before.isoformat()
+        # The ten-year rule holds here too: a store that still holds an older
+        # row must not answer with it, exactly as the daily store refuses one.
+        floor = self._window_start().isoformat()
+        bars = [bar for bar in bars if floor <= bar.t[:10] < edge]
+        return self._cal_tail(bars, limit)
+
     def history(self, symbol: str, resolution: str = RESOLUTION_MINUTE, *,
                 limit: int = 500, day: date | str | None = None) -> list[Bar]:
         """Bars at any rung of the timeframe ladder.
@@ -1332,7 +1542,7 @@ class TapeSource:
             # live path below.
             return self._cached_intraday_history(symbol, canonical, session,
                                                  limit)
-        bars = self._minute_history(symbol, session)
+        bars = self._minute_history(symbol, session, exchange=True)
         return self._cal_tail(ladder.aggregate(bars, canonical), limit)
 
     @staticmethod
@@ -1351,11 +1561,20 @@ class TapeSource:
         and the caller then neither reads nor writes a cache.
         """
         summary = self._archive.summary(session)
-        if summary is not None and summary.capture:
-            capture = summary.capture
-            digest = str(capture.get("sha256") or "")
-            if digest:
-                return f"archive:{digest}:{capture.get('bytes', 0)}"
+        if summary is not None:
+            if summary.capture:
+                capture = summary.capture
+                digest = str(capture.get("sha256") or "")
+                if digest:
+                    return f"archive:{digest}:{capture.get('bytes', 0)}"
+            # A day banked from the venue's own prints, or imported from the
+            # chart datafeed, has no capture file to hash. Its identity is
+            # the manifest's own build then, which changes exactly when the
+            # stored day changes - without it, every folded rung of every
+            # imported session would be rebuilt on every request.
+            if summary.built_at:
+                return (f"archive:{session.isoformat()}:{summary.bars}:"
+                        f"{summary.symbols}:{summary.built_at}")
         path = self.capture_for(session)
         if path is None:
             return None
@@ -1402,15 +1621,32 @@ class TapeSource:
                     pass  # refusing to store is never a reason to fail a read
         return self._cal_tail(bars, limit)
 
-    def _minute_history(self, symbol: str, session: date) -> list[Bar]:
-        """One session's one-minute bars, from the archive or the capture."""
+    #: How long one symbol's exchange print series may be reused. A chart
+    #: polls once a second; the series is only asked for again after this.
+    EXCHANGE_REFRESH_SECONDS = 60.0
+
+    def _minute_history(self, symbol: str, session: date,
+                        *, exchange: bool = False) -> list[Bar]:
+        """One session's one-minute bars, from the archive or the capture.
+
+        ``exchange`` asks for the exchange's own print series when the
+        recording does not cover the whole session: the portal holds the
+        current session's prints only, so this is a live-day repair, never a
+        historical one. The bulk catalogue passes it as False, so a
+        watchlist refresh can never fire a request per scrip; a chart of one
+        symbol pays one request, reused for a minute.
+        """
         symbol = symbol.strip().upper()
         if session != self.today():
             # A finished session: the archive is the durable answer. A day
             # whose manifest exists but holds no file for this symbol is an
-            # honest empty series, not an error.
+            # honest empty series, not an error. A day banked from the
+            # exchange's prints while the recording was thin is completed
+            # with the recording's own minutes, so a partial archive can
+            # never hide the afternoon the recorder did see.
             if self._archive.manifest(session) is not None:
-                return self._cached_archive(session, symbol)
+                return self._with_live_minutes(
+                    symbol, session, self._cached_archive(session, symbol))
             # A build from that day's capture is the fallback (and then it is
             # stored, so this cost is paid once).
             bars = [bar for bar in self._bars_for(self._day(session), symbol)
@@ -1424,9 +1660,97 @@ class TapeSource:
             # answer left, and the payload says which session it is showing.
             if self._archive.manifest(session) is None:
                 raise
-            return self._cached_archive(session, symbol)
-        return [bar for bar in self._bars_for(tape, symbol)
+            return self._with_exchange_minutes(
+                symbol, session, self._cached_archive(session, symbol),
+                fetch=exchange)
+        bars = [bar for bar in self._bars_for(tape, symbol)
                 if _bar_in_session(bar)]
+        return self._with_exchange_minutes(symbol, session, bars,
+                                          fetch=exchange, tape=tape)
+
+    def _with_exchange_minutes(self, symbol: str, session: date,
+                               bars: list[Bar], *, fetch: bool,
+                               tape=None) -> list[Bar]:
+        """Add the exchange's own minutes this recording does not hold.
+
+        The portal's print series starts at the opening auction (09:30) and
+        runs to now, so a recorder that started late still charts the whole
+        session. Only minutes the recording genuinely lacks are added: a
+        minute the broker tape saw is the fresher, live bar and always wins.
+        A failed fetch leaves the recording's bars exactly as they were.
+        """
+        exchange = self._exchange_bars(symbol, session, fetch=fetch)
+        if not exchange:
+            return bars
+        have = {bar.t for bar in bars}
+        added = [bar for bar in exchange if bar.t not in have]
+        if not added:
+            return bars
+        self._exchange_fill[(session.isoformat(), symbol)] = len(added)
+        if tape is not None:
+            # One note, kept current: the fill is refreshed as the session
+            # grows, and appending a sentence per refresh would stack a dozen
+            # of them after a minute of polling.
+            mark = "minute(s) this recording does not hold were filled"
+            note = (f"{len(added)} {mark} from the exchange's own intraday "
+                    f"print series; the recording's first row is "
+                    f"{(bars[0].t[11:16] if bars else 'missing')}")
+            tape.notes[:] = [line for line in tape.notes if mark not in line]
+            tape.notes.append(note)
+        return sorted(list(bars) + added, key=lambda bar: bar.t)
+
+    def _exchange_bars(self, symbol: str, session: date, *, fetch: bool
+                       ) -> list[Bar]:
+        """The exchange's print bars for today, cached for a minute."""
+        key = (session.isoformat(), symbol)
+        now = time.monotonic()
+        with self._exchange_lock:
+            cached = self._exchange_minutes.get(key)
+            if cached is not None and (
+                    not fetch
+                    or now - cached[0] < self.EXCHANGE_REFRESH_SECONDS):
+                return list(cached[1])
+        if not fetch:
+            return []
+        try:
+            bars = psx_intraday.bars_for(symbol, session)
+        except UpstreamError:
+            return []
+        with self._exchange_lock:
+            self._exchange_minutes[key] = (time.monotonic(), list(bars))
+        return bars
+
+    def _with_live_minutes(self, symbol: str, session: date,
+                           archived: list[Bar]) -> list[Bar]:
+        """Complete a thin archived day with the recording's own minutes.
+
+        A session banked from the exchange's prints before it closed holds
+        the morning but not the afternoon the recorder captured. The archive
+        stays the first answer; the capture only adds the minutes it is
+        missing. A day whose archive already covers its grid is untouched, so
+        the usual case pays nothing.
+        """
+        if not archived:
+            return archived
+        try:
+            expected = len(ladder.expected_minutes_for(session))
+        except (ValueError, TypeError):
+            expected = 0
+        if expected and len(archived) >= expected * 0.9:
+            return archived
+        try:
+            tape = self._day(session)
+        except UpstreamError:
+            return archived
+        live = [bar for bar in self._bars_for(tape, symbol)
+                if _bar_in_session(bar)]
+        if not live:
+            return archived
+        have = {bar.t for bar in archived}
+        added = [bar for bar in live if bar.t not in have]
+        if not added:
+            return archived
+        return sorted(list(archived) + added, key=lambda bar: bar.t)
 
     def _cached_archive(self, session: date, symbol: str) -> list[Bar]:
         key = (session.isoformat(), symbol)
@@ -1543,7 +1867,12 @@ class TapeSource:
                 rows.append(banked)
                 continue
             try:
-                part = self._minute_history(symbol, item)
+                # Today's forming row is the one a calendar rung reads from
+                # minutes: it must open where the session really opened, not
+                # where the recorder happened to connect, or the 1D bar and
+                # the 1h bar of the same session disagree on the open.
+                part = self._minute_history(symbol, item,
+                                            exchange=(item == self.today()))
             except UpstreamError as exc:
                 if item == session:
                     missing = exc
@@ -1749,6 +2078,31 @@ class TapeSource:
         return out
 
     # ------------------------------------------------------------- indexes
+    def _previous_index_close(self, symbol: str, session: date) -> float | None:
+        """The exchange's own last index level before ``session``, if banked.
+
+        The durable index store keeps one day's exchange minutes per date, so
+        the previous session's closing level is its last minute. A day the
+        store does not hold is an honest None: the watchlist then has no
+        previous close to measure against and says so instead of borrowing a
+        level from a different scale.
+        """
+        try:
+            days = self._indices.days()
+        except OSError:
+            return None
+        floor = session.isoformat()
+        for text in reversed(days):
+            if text >= floor:
+                continue
+            try:
+                rows = self._indices.read(text).get(symbol) or []
+            except (OSError, ValueError):
+                return None
+            if rows:
+                return rows[-1].c
+        return None
+
     def _exchange_index_minutes(self, session: date) -> dict[str, list[Bar]]:
         """The exchange's own index minutes for a session, from the capture.
 
@@ -1846,6 +2200,38 @@ class TapeSource:
 
     def _index_intraday(self, symbol: str, session: date,
                         resolution: str) -> list[Bar]:
+        """One session of the proxy, cached by the session's own identity.
+
+        A proxy reads every member's minutes for its session, so a merged
+        chart of twenty sessions used to walk three hundred scrips twenty
+        times on every request. The answer is a function of the stored
+        session alone, so it is cached exactly like a folded rung: keyed by
+        that session's archive identity, and never kept for the session that
+        is still forming.
+        """
+        cache = self._candle_cache
+        identity = (self._session_identity(session)
+                    if cache is not None and session != self.today() else None)
+        if cache is not None and identity is not None:
+            try:
+                if cache.session_capture(symbol, resolution,
+                                         session) == identity:
+                    rows = cache.read(symbol, resolution, day=session)
+                    if rows:
+                        return rows
+            except CacheError:
+                pass  # a cache that cannot answer is a cache miss
+        bars = self._index_proxy(symbol, session, resolution)
+        if cache is not None and bars and identity is not None:
+            try:
+                cache.put_session(symbol, resolution, bars, day=session,
+                                  capture=identity)
+            except (CacheError, ContractError):
+                pass  # refusing to store is never a reason to fail a read
+        return bars
+
+    def _index_proxy(self, symbol: str, session: date,
+                     resolution: str) -> list[Bar]:
         """One session of a transparent equal-weight index proxy."""
         spec = ladder.spec_for(resolution)
         if spec.subminute:

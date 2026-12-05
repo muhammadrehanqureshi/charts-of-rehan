@@ -156,7 +156,7 @@ export interface SymbolRow {
   readonly symbol: string;
   readonly source: string;
   readonly listed: boolean;
-  /** True for the computed KSE100 and KMIALLSHR proxies. */
+  /** True for the KSE100 index row (the only index this service charts). */
   readonly index: boolean | undefined;
   readonly bars: number | null;
   readonly first: string | null;
@@ -167,6 +167,10 @@ export interface SymbolRow {
   readonly open?: number | null;
   readonly high?: number | null;
   readonly low?: number | null;
+  /** The previous session's close, the venue's own LDCP: the base a change
+   * percent is measured against. Null when the daily store holds no earlier
+   * day for this symbol, which leaves the client on its open fallback. */
+  readonly prev_close?: number | null;
   /** The session's summed volume across the printed minutes. */
   readonly volume?: number | null;
   readonly day: string | null;
@@ -703,6 +707,7 @@ export function parseSymbolRows(raw: unknown): SymbolRow[] {
       open: optionalNum(row["open"]),
       high: optionalNum(row["high"]),
       low: optionalNum(row["low"]),
+      prev_close: optionalNum(row["prev_close"]),
       volume: optionalNum(row["volume"]),
       day: optionalStr(row["day"]),
     };

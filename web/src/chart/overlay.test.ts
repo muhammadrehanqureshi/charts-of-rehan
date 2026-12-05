@@ -7,10 +7,13 @@
 
 import { describe, expect, it } from "vitest";
 import {
-  anchorAt, breakPlan, fibLevels, frameFor, makePositions,
-  paintOverlay, paintSessionBreaks, profileLevels, volumeProfile,
+  anchorAt, breakPlan, deleteBadgeAt, fibLevels, frameFor, hitDrawing,
+  makePositions,
+  paintOverlay,
+  realTimeAt, paintSessionBreaks, profileLevels, volumeProfile,
   type OverlayPositions,
 } from "./overlay";
+import type { Drawing } from "./drawings";
 import type { SessionBreak } from "./sessions";
 
 type Chartish = Parameters<typeof frameFor>[0];
@@ -177,14 +180,29 @@ describe("break plan", () => {
     const entries: [string, number, boolean?][] = [];
     for (let i = 0; i < 6; i += 1) {
       entries.push([
-        `2026-10-${String(12 + i).padStart(2, "0")}`, 100 + i * 10, i === 0,
+        `2026-10-${String(12 + i).padStart(2, "0")}`, 100 + i * 3, i === 0,
       ]);
     }
     const { breaks, xOf } = mappedChart(entries);
-    // Ten session joins inside 50 pixels are unreadable at any cadence a
-    // session could earn: the plan keeps the month's rule, the same
+    // Three pixels a session is a candle of a pixel and a half: no two-candle
+    // block can read there, so the plan keeps the month's rule, the same
     // culling daily rows have always obeyed.
     expect(breakPlan(breaks, xOf, 700, false)).toHaveLength(1);
+  });
+
+  it("a month of 4h bars keeps every two-candle block ruled", () => {
+    // 105 sessions of two candles across 1300 px is about 12 px a session -
+    // exactly where the old twelve-pixel floor cut the plate down to month
+    // starts. The owner counts the candles between rules, so every session
+    // keeps its rule at this width and only a decade gives it up.
+    const entries: [string, number, boolean?][] = [];
+    const start = Date.UTC(2026, 6, 1);
+    for (let i = 0; i < 105; i += 1) {
+      const day = new Date(start + i * 86_400_000).toISOString().slice(0, 10);
+      entries.push([day, 20 + i * 12, i === 0]);
+    }
+    const { breaks, xOf } = mappedChart(entries);
+    expect(breakPlan(breaks, xOf, 1300)).toHaveLength(104);
   });
 
   it("a roomy intraday window keeps every session rule", () => {
@@ -208,6 +226,18 @@ describe("break plan", () => {
     ]);
     expect(breakPlan(breaks, xOf, 800).map((item) => item.x))
       .toEqual([136, 172]);
+  });
+
+  it("keeps a 4h session's rule at a two-candle rhythm", () => {
+    // A 4h plate is two candles, about 16 px: the finest rule the tape is
+    // asked for, and still a session the reader must be able to see.
+    const { breaks, xOf } = mappedChart([
+      ["2026-10-19", 100, true],
+      ["2026-10-20", 116],
+      ["2026-10-21", 132],
+    ]);
+    expect(breakPlan(breaks, xOf, 800).map((item) => item.x))
+      .toEqual([116, 132]);
   });
 
   it("paints only the intraday rule; the axis owns the dates", () => {
@@ -392,5 +422,172 @@ describe("fixed range volume profile", () => {
       { t: 5_000, price: 90 }, { t: 9_000, price: 100 })).toBeNull();
     expect(volumeProfile(bars,
       { t: 0, price: 100 }, { t: 1_000, price: 100 })).toBeNull();
+  });
+});
+
+describe("drawing hit-testing", () => {
+  const frame = { plotWidth: 700, plotHeight: 400 };
+  // x = t / 1000, y = 1000 - price / 2: the trend below runs (0, 100) to
+  // (300, 300), the older flat line sits on y 160 from x 0 to x 320.
+  const positions = {
+    xAt: (t: number) => t / 1_000,
+    yAt: (price: number) => 1_000 - price / 2,
+  } as unknown as OverlayPositions;
+  const trend: Drawing = {
+    id: "a",
+    kind: "trend",
+    points: [{ t: 0, price: 1_800 }, { t: 300_000, price: 1_400 }],
+  };
+  const older: Drawing = {
+    id: "b",
+    kind: "trend",
+    points: [{ t: 0, price: 1_680 }, { t: 320_000, price: 1_680 }],
+  };
+
+  it("grabs a trend line along its body, not beside it", () => {
+    expect(hitDrawing([trend], 150, 200, positions, frame)?.drawing.id).toBe("a");
+    expect(hitDrawing([trend], 150, 320, positions, frame)).toBeNull();
+    expect(hitDrawing([trend], 150, 200, positions, frame)?.endpoint).toBeNull();
+  });
+
+  it("offers the near end when the pointer is on an anchor", () => {
+    expect(hitDrawing([trend], 2, 101, positions, frame)?.endpoint).toBe(0);
+    expect(hitDrawing([trend], 302, 301, positions, frame)?.endpoint).toBe(1);
+  });
+
+  it("hits the newest drawing first so a fresh line is the one grabbed", () => {
+    const hit = hitDrawing([older, trend], 150, 200, positions, frame);
+    expect(hit?.drawing.id).toBe("a");
+    expect(hitDrawing([trend, older], 160, 160, positions, frame)?.drawing.id)
+      .toBe("b");
+  });
+
+  it("answers the delete badge with the badge, not the body", () => {
+    const badge = deleteBadgeAt(trend, positions, frame);
+    expect(badge).not.toBeNull();
+    const hit = hitDrawing([trend], badge!.x, badge!.y, positions, frame);
+    expect(hit?.badge).toBe(true);
+    expect(hit?.drawing.id).toBe("a");
+  });
+
+  it("keeps an off-tape drawing out of the way", () => {
+    const blank = {
+      xAt: () => null,
+      yAt: (price: number) => 1_000 - price / 2,
+    } as unknown as OverlayPositions;
+    expect(hitDrawing([trend], 0, 100, blank, frame)).toBeNull();
+  });
+
+  it("reads a horizontal line anywhere along its own price", () => {
+    const flat: Drawing = {
+      id: "c",
+      kind: "hline",
+      points: [{ t: 0, price: 950 }, null],
+    };
+    expect(hitDrawing([flat], 640, 525, positions, frame)?.drawing.id).toBe("c");
+    expect(hitDrawing([flat], 640, 160, positions, frame)).toBeNull();
+  });
+});
+
+describe("liquidity zone tags", () => {
+  /** A context that records only where each tag's plate was started. */
+  function recording(): { context: CanvasRenderingContext2D; tags: string[]; ys: number[] } {
+    const tags: string[] = [];
+    const ys: number[] = [];
+    let pen = 0;
+    const context = {
+      canvas: { width: 40, height: 30 },
+      clearRect: () => {},
+      save: () => {},
+      restore: () => {},
+      beginPath: () => {},
+      rect: () => {},
+      fill: () => {},
+      stroke: () => {},
+      moveTo: (_x: number, y: number) => { pen = y; },
+      lineTo: () => {},
+      quadraticCurveTo: () => {},
+      closePath: () => {},
+      measureText: (text: string) => ({ width: text.length * 5 }),
+      fillText: (text: string) => { tags.push(text); ys.push(pen); },
+      font: "", textAlign: "", textBaseline: "", fillStyle: "",
+      strokeStyle: "", lineWidth: 1,
+    } as unknown as CanvasRenderingContext2D;
+    return { context, tags, ys };
+  }
+
+  function taggedBoxes(
+    zones: NonNullable<Parameters<typeof paintOverlay>[4]["zones"]>,
+  ) {
+    const positions = {
+      xAt: (t: number) => t / 1000,
+      yAt: (price: number) => 500 - price * 2,
+    } as unknown as OverlayPositions;
+    return { positions, zones };
+  }
+
+  it("names the timeframe at the boundary, in the strong ink", () => {
+    const { context, tags } = recording();
+    const frame = { plotWidth: 700, plotHeight: 500 } as ReturnType<typeof frameFor>;
+    const box = { kind: "supply" as const, from: 0, to: 1000, top: 120, bottom: 118 };
+    const { positions, zones } = taggedBoxes([
+      { ...box, label: "15m BSL" },
+      { kind: "demand", from: 0, to: 1000, top: 90, bottom: 88, label: "1h SSL" },
+    ]);
+    paintOverlay(context, fakeChart() as never, null as never, frame, {
+      drawings: [], hidden: false, toolColor: "#2962ff", midDrag: null,
+      positions, zones,
+    });
+    expect(tags).toEqual(["15m BSL", "1h SSL"]);
+  });
+
+  it("stacks two tags at one price instead of overprinting them", () => {
+    const { context, tags, ys } = recording();
+    const frame = { plotWidth: 700, plotHeight: 500 } as ReturnType<typeof frameFor>;
+    const box = { kind: "supply" as const, from: 0, to: 1000, top: 120, bottom: 118 };
+    const { positions, zones } = taggedBoxes([
+      { ...box, label: "5m BSL" },
+      { ...box, label: "1h BSL" },
+    ]);
+    paintOverlay(context, fakeChart() as never, null as never, frame, {
+      drawings: [], hidden: false, toolColor: "#2962ff", midDrag: null,
+      positions, zones,
+    });
+    expect(tags).toHaveLength(2);
+    expect(Math.abs(ys[0]! - ys[1]!)).toBeGreaterThanOrEqual(14);
+  });
+});
+
+describe("index back to the tape", () => {
+  // Five bars one minute apart on the tape's own clock.
+  const realTimes = [0, 60_000, 120_000, 180_000, 240_000];
+
+  it("returns the exact instant of a whole bar", () => {
+    expect(realTimeAt(realTimes, 0)).toBe(0);
+    expect(realTimeAt(realTimes, 4)).toBe(240_000);
+  });
+
+  it("interpolates between two bars", () => {
+    expect(realTimeAt(realTimes, 1.5)).toBe(90_000);
+    expect(realTimeAt(realTimes, 0.25)).toBe(15_000);
+  });
+
+  it("extends past the newest bar instead of pinning to it", () => {
+    // Index 9 is five bars past the end, so five minutes of tape later. The
+    // old nearest-index lookup answered 240_000 here, which is why a trend
+    // line dragged into the margin stopped one candle from the last bar.
+    expect(realTimeAt(realTimes, 9)).toBe(540_000);
+    expect(realTimeAt(realTimes, 4.5)).toBe(270_000);
+    expect(realTimeAt(realTimes, 9)).toBeGreaterThan(realTimes[4]!);
+  });
+
+  it("extends before the oldest bar the same way", () => {
+    expect(realTimeAt(realTimes, -2)).toBe(-120_000);
+    expect(realTimeAt(realTimes, -0.5)).toBe(-30_000);
+  });
+
+  it("survives an empty or single-bar tape", () => {
+    expect(realTimeAt([], 3)).toBeNaN();
+    expect(realTimeAt([7_000], 3)).toBe(7_000);
   });
 });

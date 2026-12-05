@@ -31,7 +31,7 @@ The rules this module implements, in order:
 from __future__ import annotations
 
 from dataclasses import replace
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from itertools import islice
 
 from charts import resolutions as ladder
@@ -142,6 +142,41 @@ def _gap_step(resolution: str) -> int:
     return max(1, spec.minutes or 1)
 
 
+#: A stored daily series is allowed its weekends and the exchange's own
+#: closures: an Eid week shuts the market for five sessions running, and the
+#: weekend around it makes eleven calendar days. This many weekday sessions
+#: missing in a row is history the store never held, not a market closure.
+CALENDAR_HOLE_SESSIONS = 8
+
+
+def _calendar_hole(bars: list[Bar]) -> tuple[str, str, int] | None:
+    """The widest run of dates between two stored daily bars, when real.
+
+    The daily chart packs its bars, so a missing stretch costs no width and
+    the move across it is drawn as one ordinary step. Naming the hole keeps
+    that step from being read as a price move the market never made.
+    """
+    widest: tuple[str, str, int] | None = None
+    for before, after in zip(bars, bars[1:]):
+        try:
+            start = date.fromisoformat(before.t[:10])
+            stop = date.fromisoformat(after.t[:10])
+        except ValueError:
+            continue
+        # Only a weekday can have been a session: counting calendar days
+        # would turn every exchange holiday week into a reported hole.
+        missing = 0
+        step = start + timedelta(days=1)
+        while step < stop:
+            if step.weekday() < 5:
+                missing += 1
+            step += timedelta(days=1)
+        if missing > CALENDAR_HOLE_SESSIONS \
+                and (widest is None or missing > widest[2]):
+            widest = (before.t[:10], after.t[:10], missing)
+    return widest
+
+
 def _build_note(resolution: str) -> str:
     try:
         return ladder.BUILD_NOTES[ladder.normalise(resolution)]
@@ -234,12 +269,10 @@ def _served_from_archive(source: BarSource, symbol: str, day) -> bool:
         return False
 
 
-#: The minute rungs carry the whole decade the store holds behind their own
-#: sessions: a daily bar behind a fine chart is coarser grain than that
-#: chart's own candles, and the payload's note always says exactly that, so
-#: the stretch a reader is looking at is never a lie about detail it never
-#: had. One request can never ask the store to fold more than the decade it
-#: holds.
+#: The deepest daily context a coarse rung may be handed, when the caller
+#: asks for one: a daily bar behind an intraday chart is coarser grain than
+#: that chart's own candles, so it is only ever added on request, and the
+#: payload's note always says exactly that. Nothing is added by default.
 DAILY_BACKFILL_DEPTH = {
     "10m": 2_600,  # the whole decade the store holds
     "15m": 2_600,
@@ -343,6 +376,212 @@ def _cap_merged_bars(seen: dict[str, Bar], limit: int,
     return sorted([*intraday, *daily], key=lambda bar: bar.t)
 
 
+def _daily_only_payload(source: BarSource, symbol: str, resolution: str, *,
+                        limit: int, backfill: int,
+                        context) -> ChartPayload:
+    """A coarse rung with no stored intraday session to merge at all.
+
+    This is the weekend and first-run case: nothing has ever been recorded for
+    this source, so there is no session list to merge and the rung used to
+    answer with an empty frame and no explanation. The daily store still holds
+    real sessions, so they are served as daily-grain context and the payload
+    says exactly what they are. Each bar is flagged ``daily``: the browser
+    dates it and leaves its whole-session volume out of the intraday strip.
+    """
+    # Only a caller that asked for daily context gets it. The web app draws an
+    # intraday rung at its own grain, and a decade of daily candles on a
+    # one-hour chart is a chart where the same candle means a day in one
+    # stretch and an hour in another. With no request there is no backfill,
+    # and the rung says plainly that it has nothing of its own to draw.
+    depth = min(int(backfill or 0), DAILY_BACKFILL_CAP)
+    history = getattr(source, "history", None)
+    if depth <= 0 or not callable(history):
+        return _empty_capture_payload(source, symbol, resolution,
+                                      context=context)
+    try:
+        daily = [replace(bar, daily=True)
+                 for bar in history(symbol, "1D", limit=depth)]
+    except Exception as exc:  # noqa: BLE001 - an unreadable store is an absence
+        raise ContractError(
+            f"the session store holds no day to merge and the daily history "
+            f"could not be read ({type(exc).__name__})") from exc
+    bars = sorted(daily, key=lambda bar: bar.t)
+    if limit > 0 and len(bars) > limit:
+        bars = bars[-limit:]
+    if not bars:
+        raise ContractError("the session store holds no day to merge")
+    first, last = bars[0].t[:10], bars[-1].t[:10]
+    info = getattr(source, "source_info", None)
+    day = date.fromisoformat(last)
+    source_info = (info(symbol, day=day) if callable(info)
+                   else source.capabilities().source)
+    note = ("no intraday session is stored for this chart, so it carries the "
+            "daily store's rows as daily-grain context")
+    return ChartPayload(
+        symbol=symbol, resolution=resolution, source=source_info,
+        market=context, as_of=context.as_of, bars=bars, gaps=[],
+        notes=[
+            f"no intraday session is stored, so this chart carries "
+            f"{len(bars)} daily-grain bar(s) from {first} to {last}; a candle "
+            f"in that stretch covers a whole Karachi session, not "
+            f"{spec_of(resolution)}, and its volume belongs to that session",
+        ],
+        session=ChartSession(
+            day=last, current=False, archived=False, source="",
+            capture=None, built_at="", volume_available=False,
+            note=note))
+
+
+def _empty_capture_payload(source: BarSource, symbol: str, resolution: str,
+                           *, context) -> ChartPayload:
+    """A rung with no captured session yet: an empty frame that says why.
+
+    The recorder banks a session from the minute it connects, so a rung with
+    no bars here has simply never had a session of its own to fold: a first
+    run, a holiday, or a recorder that was not running while the market was
+    open. An empty series with that sentence is the honest answer. Lending it
+    the daily store instead would draw whole-day candles as if they were this
+    rung's own bars, which is the chart the owner read as wrong.
+    """
+    day = str(context.as_of or "")[:10]
+    info = getattr(source, "source_info", None)
+    source_info = source.capabilities().source
+    if callable(info):
+        try:
+            source_info = info(symbol, day=date.fromisoformat(day))
+        except (TypeError, ValueError):  # noqa: BLE001 - labelling is a nicety
+            source_info = source.capabilities().source
+    return ChartPayload(
+        symbol=symbol, resolution=resolution, source=source_info,
+        market=context, as_of=context.as_of, bars=[], gaps=[],
+        notes=[
+            f"no captured intraday session is stored for {symbol} yet, so "
+            f"this chart holds no {spec_of(resolution)} bar to draw; the "
+            f"recorder banks a session from the minute it connects, and this "
+            f"rung draws only its own grain rather than whole-day candles",
+        ],
+        session=ChartSession(day=day, current=False, archived=False,
+                             source="", capture=None, built_at="",
+                             volume_available=False,
+                             note="no captured session is stored for this "
+                                  "rung"))
+
+
+def _with_deep_history(payload: ChartPayload, source: BarSource, symbol: str,
+                       resolution: str, limit: int) -> ChartPayload:
+    """Put the years behind the archive under a merged intraday chart.
+
+    The archive holds months of minutes; the deep store holds years of coarse
+    bars. They are joined here, oldest first, and never overlap: the deep
+    series stops on the day before the archive's first bar, because the
+    source drops anything at or after it. Each stretch keeps its own grain and
+    the note says which one is which; a source with no deep rung adds nothing.
+    """
+    ask = getattr(source, "deep_history", None)
+    if not callable(ask) or not payload.bars:
+        return payload
+    try:
+        before = date.fromisoformat(payload.bars[0].t[:10])
+    except ValueError:
+        return payload
+    try:
+        deeper = ask(symbol, resolution, before=before, limit=limit)
+    except Exception:  # noqa: BLE001 - a missing store is an absence
+        return payload
+    older = [bar for bar in (deeper or []) if bar.t < payload.bars[0].t]
+    if not older:
+        return payload
+    combined = [*older, *payload.bars]
+    if limit > 0 and len(combined) > limit:
+        combined = combined[-limit:]
+    note = (f"{len(older)} older {spec_of(resolution)} bar(s) come from the "
+            f"deep history store, {older[0].t[:10]} to {older[-1].t[:10]}, at "
+            f"this rung's own grain from the chart datafeed")
+    return replace(payload, bars=combined, notes=[*payload.notes, note])
+
+
+def _stamp_session_closes(payload: ChartPayload, source: BarSource,
+                          symbol: str) -> ChartPayload:
+    """End every finished session on the exchange's own closing price.
+
+    A captured intraday series stops short of the day's last print: the tape's
+    final minute is 15:29 (16:29 on a Friday), the archive folds what it saw,
+    and the deep history's vendor series ends a bucket or two before the bell.
+    The closing auction print therefore never reaches an intraday rung, and a
+    1h candle's close could differ from the 1D candle of the same day by
+    anything the auction moved.
+
+    The exchange's daily row is the day's authoritative OHLC: it carries the
+    opening and closing auctions and every print between them, and it is what
+    a 1D/1W/1M chart already draws. So the last intraday candle of each
+    finished session takes that row's close, and widens its own range just
+    enough to contain it. No other price moves, no candle is added, and a
+    session still forming keeps the live tape's price: a day whose row does
+    not exist yet is untouched.
+
+    Only intraday rungs need this. A calendar rung reads the daily row itself,
+    and sub-minute rungs are built from the capture's ticks, whose grain is
+    finer than a daily row can describe; both are left exactly as they were.
+    """
+    spec = ladder.spec_for(payload.resolution)
+    if spec.calendar or spec.subminute or not payload.bars:
+        return payload
+    store = getattr(source, "eod", None)
+    if store is None or not callable(getattr(store, "bar", None)):
+        return payload
+    # The day's own last candle, and the days that carry a daily-grain row:
+    # such a row is already the session's official bar, so it needs no stamp.
+    last: dict[str, int] = {}
+    daily_days: set[str] = set()
+    for index, bar in enumerate(payload.bars):
+        if bar.daily:
+            daily_days.add(bar.t[:10])
+            continue
+        last[bar.t[:10]] = index
+    forming = payload.session.day if payload.session.current else ""
+    bars = list(payload.bars)
+    changed = 0
+    for day, index in last.items():
+        if day in daily_days or day == forming:
+            continue
+        try:
+            official = store.bar(date.fromisoformat(day), symbol)
+        except (OSError, ValueError):
+            continue
+        if official is None:
+            continue
+        bar = bars[index]
+        if abs(bar.c - official.c) < 1e-9:
+            continue
+        bars[index] = replace(bar, c=official.c, h=max(bar.h, official.c),
+                              l=min(bar.l, official.c))
+        changed += 1
+    if changed == 0:
+        return payload
+    note = (f"{changed} finished session(s) end on the exchange's own daily "
+            f"close, stamped on each session's last candle: the captured "
+            f"series stops short of the closing print")
+    return replace(payload, bars=bars, notes=[*payload.notes, note])
+
+
+def build_payload(store: BarStore, source: BarSource, symbol: str,
+                  resolution: str, *, limit: int = 1500,
+                  moment: datetime | None = None,
+                  day: date | str | None = None, days: int = 0,
+                  backfill: int = 0, fill: str = "") -> ChartPayload:
+    """The chart's payload, with each finished session closed properly.
+
+    The frame itself is built by ``_build_payload``; this is the one seam
+    every rung passes through, so the closing-price stamp cannot be forgotten
+    by a branch that returns its own payload. See ``_stamp_session_closes``
+    for why an intraday rung needs it at all.
+    """
+    payload = _build_payload(store, source, symbol, resolution, limit=limit,
+                             moment=moment, day=day, days=days,
+                             backfill=backfill, fill=fill)
+    return _stamp_session_closes(payload, source, symbol)
+
+
 def _merged_days_payload(store: BarStore, source: BarSource, symbol: str,
                          resolution: str, *, limit: int, context,
                          moment: datetime | None, today: date,
@@ -375,7 +614,10 @@ def _merged_days_payload(store: BarStore, source: BarSource, symbol: str,
     wanted_days = [str(row.get("day", "")) for row in rows]
     wanted_days = [day for day in wanted_days if day][:max(1, int(days))]
     if not wanted_days:
-        raise ContractError("the session store holds no day to merge")
+        # Nothing has been recorded yet: serve the daily store rather than an
+        # empty frame that says nothing about why it is empty.
+        return _daily_only_payload(source, symbol, resolution, limit=limit,
+                                   backfill=backfill, context=context)
     payloads: list[ChartPayload] = []
     for name in wanted_days:
         try:
@@ -672,16 +914,32 @@ def _live_multi_payload(store: BarStore, source: BarSource, symbol: str,
         notes.insert(0, failure)
     if bars:
         notes.append(f"{len(bars)} {spec.label} bar(s) on this chart")
-        if spec.calendar:
+        if spec.id == "1D":
             notes.append(
-                f"these {spec.label} bars end at the {bars[-1].t[:10]} "
-                f"session; a calendar chart is built from every session this "
-                f"service holds")
-        if bars[-1].t[:10] != context.as_of[:10]:
+                f"these daily bars end at the {bars[-1].t[:10]} session; a "
+                f"daily chart is built from every session this service holds")
+            if bars[-1].t[:10] != context.as_of[:10]:
+                notes.append(
+                    f"these bars end on the {bars[-1].t[:10]} session, not "
+                    f"today: the newest candle is that session's close, not "
+                    f"a live price")
+            hole = _calendar_hole(bars)
+            if hole is not None:
+                notes.append(
+                    f"the stored daily history jumps from {hole[0]} to "
+                    f"{hole[1]} ({hole[2]} weekday sessions with no stored "
+                    f"data), so that stretch is missing history, not a "
+                    f"price move")
+        elif spec.calendar:
+            # A week or month bar is stamped where its group opens, at the
+            # first session in it. Comparing that stamp with today would call
+            # a bar that does hold today's price stale, and print a date the
+            # series never ended on.
             notes.append(
-                f"these bars end on the {bars[-1].t[:10]} session, not "
-                f"today: the newest candle is that session's close, not a "
-                f"live price")
+                f"each {spec.label} bar is stamped at the first session in "
+                f"its {'week' if spec.id == '1W' else 'month'}, so the newest "
+                f"bar's stamp is where that period opens, not where the "
+                f"series ends")
     else:
         notes.append(
             f"no {spec.label} bar exists for {symbol} yet: nothing has been "
@@ -744,11 +1002,11 @@ def _live_multi_payload(store: BarStore, source: BarSource, symbol: str,
             volume_available=volume_available))
 
 
-def build_payload(store: BarStore, source: BarSource, symbol: str,
-                  resolution: str, *, limit: int = 1500,
-                  moment: datetime | None = None,
-                  day: date | str | None = None, days: int = 0,
-                  backfill: int = 0, fill: str = "") -> ChartPayload:
+def _build_payload(store: BarStore, source: BarSource, symbol: str,
+                   resolution: str, *, limit: int = 1500,
+                   moment: datetime | None = None,
+                   day: date | str | None = None, days: int = 0,
+                   backfill: int = 0, fill: str = "") -> ChartPayload:
     """One symbol's chart payload, ready for the wire.
 
     ``limit`` keeps a long session from shipping thousands of bars to a screen
@@ -805,10 +1063,11 @@ def build_payload(store: BarStore, source: BarSource, symbol: str,
 
     spec = ladder.spec_for(resolution)
     if days > 1 and not spec.calendar:
-        return _merged_days_payload(store, source, symbol, resolution,
-                                    limit=limit, context=context,
-                                    moment=moment, today=today, days=days,
-                                    backfill=backfill, fill=fill)
+        merged = _merged_days_payload(store, source, symbol, resolution,
+                                      limit=limit, context=context,
+                                      moment=moment, today=today, days=days,
+                                      backfill=backfill, fill=fill)
+        return _with_deep_history(merged, source, symbol, resolution, limit)
 
     if resolution != "1m":
         return _live_multi_payload(store, source, symbol, resolution,

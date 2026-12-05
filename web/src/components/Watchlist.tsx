@@ -21,7 +21,9 @@
 
 import { useMemo } from "react";
 
-import type { BookReport, PrintReport, SymbolFlow, SymbolRow } from "../api/types";
+import type {
+  BookReport, PrintEvent, PrintReport, SymbolFlow, SymbolRow,
+} from "../api/types";
 import {
   formatClock,
   formatClockSeconds,
@@ -56,16 +58,29 @@ export interface WatchlistProps {
   readonly tape?: PrintReport | null;
 }
 
-/** The change of the session so far, measured against its first print. */
+/**
+ * The change of the session so far, against the previous session's close.
+ *
+ * The venue measures a day's change against the previous day's close (the
+ * LDCP its own page prints), and a terminal must agree with it. Measuring
+ * against this session's first print reads the opposite sign whenever a scrip
+ * opened strong and eased: PRL opened 80.14, traded 79.74 on 2026-12-01 and is
+ * up 0.33% on the day, while the open-based figure called it -0.50%. The
+ * first print is kept only as the fallback for a series whose previous day the
+ * daily store does not hold.
+ */
 export function sessionChange(
   row: SymbolRow | undefined,
 ): { change: number; percent: number } | null {
-  if (row === undefined || row.close == null || row.open == null
-      || row.open === 0) {
+  if (row === undefined || row.close == null) {
     return null;
   }
-  const change = row.close - row.open;
-  return { change, percent: change / row.open * 100 };
+  const base = row.prev_close ?? row.open;
+  if (base == null || base === 0) {
+    return null;
+  }
+  const change = row.close - base;
+  return { change, percent: change / base * 100 };
 }
 
 function tone(percent: number | null | undefined): string {
@@ -113,7 +128,9 @@ export function dayTotal(flow: SymbolFlow | null | undefined,
 function side(value: number | null | undefined): string {
   if (value === null || value === undefined || !Number.isFinite(value)
       || value <= 0) {
-    return "-";
+    // An en dash, not a hyphen: an absent figure must never be mistaken for
+    // a minus sign sitting in front of the number in the next column.
+    return "–";
   }
   return formatVolume(value);
 }
@@ -122,7 +139,7 @@ function side(value: number | null | undefined): string {
 function netDelta(value: number | null | undefined): string {
   if (value === null || value === undefined || !Number.isFinite(value)
       || value === 0) {
-    return "-";
+    return "–";
   }
   return `${value > 0 ? "+" : "−"}${formatVolume(Math.abs(value))}`;
 }
@@ -132,6 +149,77 @@ function deltaTone(value: number | null | undefined): string {
     return "";
   }
   return value > 0 ? " wrow__cell--up" : " wrow__cell--down";
+}
+
+/**
+ * One side of the tape, on its own: the latest prints that a buyer took.
+ *
+ * The reader asked for buying and selling as separate columns, never one
+ * interleaved list with a side letter to decode, so each side reads top-down
+ * newest first and the column header states the side and the shares those
+ * prints add up to. Nothing here is inferred: a print is in this column
+ * because the classification law put it there.
+ */
+function SideColumn(props: {
+  readonly kind: "buy" | "sell";
+  readonly label: string;
+  readonly events: readonly PrintEvent[];
+}) {
+  const { kind, label, events } = props;
+  const shares = events.reduce((total, event) => total + (event.size ?? 0), 0);
+  return (
+    <div className={`sides__col sides__col--${kind}`}>
+      <div className="sides__colhead">
+        <span className="sides__label">{label}</span>
+        <span className="sides__shares">
+          {events.length > 0 ? formatVolume(shares) : "–"}
+        </span>
+      </div>
+      <div className="sides__cols" aria-hidden="true">
+        <span>Time</span>
+        <span>Price</span>
+        <span>Vol</span>
+      </div>
+      {events.length === 0 ? (
+        <p className="sides__empty">No prints yet</p>
+      ) : (
+        <ol className="sides__list">
+          {events.map((event, at) => (
+            <li key={`${kind}-${event.t}-${at}`} className="sides__row">
+              <span className="sides__time">
+                {formatClockSeconds(event.t)}
+              </span>
+              <span className="sides__price">{formatPrice(event.price)}</span>
+              <span className="sides__size">
+                {event.size == null ? "–" : formatVolume(event.size)}
+              </span>
+            </li>
+          ))}
+        </ol>
+      )}
+    </div>
+  );
+}
+
+/**
+ * The session's own split as one bar: how much of the classified tape the
+ * buyers took. The label carries the exact shares, so the bar is a reading
+ * aid and never the only statement of the number.
+ */
+function SplitBar(props: {
+  readonly buy: number;
+  readonly sell: number;
+}) {
+  const { buy, sell } = props;
+  const total = buy + sell;
+  const share = total > 0 ? buy / total * 100 : 50;
+  return (
+    <div className="split" aria-hidden="true"
+         title={`${formatVolume(buy)} bought, ${formatVolume(sell)} sold`}>
+      <span className="split__buy" style={{ width: `${share}%` }} />
+      <span className="split__sell" style={{ width: `${100 - share}%` }} />
+    </div>
+  );
 }
 
 export function Watchlist(props: WatchlistProps) {
@@ -148,21 +236,13 @@ export function Watchlist(props: WatchlistProps) {
   }, [rows]);
 
   const traded = rows.filter((row) => (row.bars ?? 0) > 0).length;
-  // The LIVE tape card's market table: every stock that traded this session,
-  // busiest first, with the venue's own buy, sell, net delta and total. The
-  // watchlist stays the reader's own list.
-  const marketRows = useMemo(() => {
-    const ranked = rows.filter(
-      (row) => (row.bars ?? 0) > 0 && row.index !== true);
-    ranked.sort((left, right) =>
-      (flow?.get(right.symbol)?.volume ?? right.volume ?? 0)
-      - (flow?.get(left.symbol)?.volume ?? left.volume ?? 0));
-    return ranked.map((row) => ({ row, flow: flow?.get(row.symbol) }));
-  }, [rows, flow]);
   const detail = bySymbol.get(symbol);
   const detailFlow = flow?.get(symbol);
   const detailChange = sessionChange(detail);
   const live = (storedDay ?? "").length === 0;
+  // The session the catalogue actually describes. On a weekend the live day
+  // has no rows, and the newest banked session is the honest date to print.
+  const factsDay = rows.find((row) => (row.day ?? "").length > 0)?.day ?? day;
 
   const remove = (name: string) => {
     onWatchChange(watch.filter((item) => item !== name));
@@ -179,9 +259,29 @@ export function Watchlist(props: WatchlistProps) {
    * table above always carries the full measured split.
    */
   const buys = tape === null || tape === undefined
-    ? [] : tape.events.filter((event) => event.side === "B").slice(-25).reverse();
+    ? [] : tape.events.filter((event) => event.side === "B").slice(-12).reverse();
   const sells = tape === null || tape === undefined
-    ? [] : tape.events.filter((event) => event.side === "S").slice(-25).reverse();
+    ? [] : tape.events.filter((event) => event.side === "S").slice(-12).reverse();
+
+  /**
+   * The order book's own tape: the last twelve transactions, newest first.
+   *
+   * Read with the quotes above it, the book answers what is resting and this
+   * answers what actually crossed, in the order it crossed. A print the
+   * ledger could not attribute still belongs on the tape - the reader sees
+   * the transaction, and the side letter only says who was charged. Twelve
+   * is the count the reader asked to hold, so the list never grows into a
+   * second order-flow pane.
+   */
+  // The book's own two sides, for the depth plate: the resting sizes decide
+  // how far each bar reaches, so the reader sees which side is heavier
+  // before reading a number.
+  const bidSize = book?.bid_size ?? 0;
+  const askSize = book?.ask_size ?? 0;
+  const bookTotal = bidSize + askSize;
+  const bidShare = bookTotal > 0 ? bidSize / bookTotal * 100 : 50;
+  const spread = book?.bid != null && book?.ask != null
+    ? book.ask - book.bid : null;
 
   return (
     <div className="watchpane">
@@ -194,14 +294,14 @@ export function Watchlist(props: WatchlistProps) {
         onClose={onSearchClose}
       />
 
-      <section className="watchlist" aria-label="watchlist">
+      <section className="watchlist" aria-label="Watchlist">
         <header className="watchlist__head">
           <h2 className="watchlist__title">Watchlist</h2>
           <div className="watchlist__tools">
             <button
               type="button"
               className="watchlist__tool"
-              aria-label="search the catalogue"
+              aria-label="Search the catalogue"
               title="Search the catalogue"
               onClick={onSearchOpen}
             >
@@ -210,7 +310,7 @@ export function Watchlist(props: WatchlistProps) {
             <button
               type="button"
               className="watchlist__tool"
-              aria-label="add symbol to the watchlist"
+              aria-label="Add symbol to the watchlist"
               title="Add a symbol"
               onClick={onSearchOpen}
             >
@@ -228,11 +328,11 @@ export function Watchlist(props: WatchlistProps) {
                 </th>
                 <th scope="col" className="watchlist__th">Last</th>
                 <th scope="col" className="watchlist__th">Chg%</th>
-                <th scope="col" className="watchlist__th" title="live buy volume this session">Buy</th>
-                <th scope="col" className="watchlist__th" title="live sell volume this session">Sell</th>
-                <th scope="col" className="watchlist__th watchlist__th--unclear" title="shares the tape could not attribute to a side">Unclear</th>
-                <th scope="col" className="watchlist__th watchlist__th--delta" title="buy minus sell: the session's own net delta">Net Δ</th>
-                <th scope="col" className="watchlist__th watchlist__th--total" title="all traded shares this session">Total</th>
+                <th scope="col" className="watchlist__th" title="Live buy volume this session">Buy</th>
+                <th scope="col" className="watchlist__th" title="Live sell volume this session">Sell</th>
+                <th scope="col" className="watchlist__th watchlist__th--unclear" title="Shares the tape could not attribute to a side">Unclear</th>
+                <th scope="col" className="watchlist__th watchlist__th--delta" title="Buy minus sell: the session's own net delta">Net Δ</th>
+                <th scope="col" className="watchlist__th watchlist__th--total" title="All traded shares this session">Total</th>
               </tr>
             </thead>
             <tbody>
@@ -240,7 +340,7 @@ export function Watchlist(props: WatchlistProps) {
                 <tr>
                   <td colSpan={8} className="watchlist__quiet">
                     {loading
-                      ? "reading the catalogue…"
+                      ? "Reading the catalogue…"
                       : "Your list is empty. Use + to put symbols on it."}
                   </td>
                 </tr>
@@ -266,7 +366,7 @@ export function Watchlist(props: WatchlistProps) {
                           event.stopPropagation();
                           onSymbol(name);
                         }}
-                        title={`open ${name} on the chart`}
+                        title={`Open ${name} on the chart`}
                       >
                         {name}
                       </button>
@@ -277,8 +377,8 @@ export function Watchlist(props: WatchlistProps) {
                         <button
                           type="button"
                           className="wrow__remove"
-                          aria-label={`remove ${name} from the watchlist`}
-                          title={`remove ${name}`}
+                          aria-label={`Remove ${name} from the watchlist`}
+                          title={`Remove ${name}`}
                           onClick={(event) => {
                             event.stopPropagation();
                             remove(name);
@@ -291,7 +391,7 @@ export function Watchlist(props: WatchlistProps) {
                     <td className="wrow__cell">
                       {row?.close === null || row === undefined
                         ? <span className="wrow__absent">
-                            {loading ? "…" : bars > 0 ? "no price" : "no bars"}
+                            {loading ? "…" : bars > 0 ? "No price" : "No bars"}
                           </span>
                         : formatPrice(row.close)}
                     </td>
@@ -314,7 +414,7 @@ export function Watchlist(props: WatchlistProps) {
                       {netDelta(money?.delta)}
                     </td>
                     <td className="wrow__cell wrow__cell--total">
-                      {side(dayTotal(money))}
+                      {side(dayTotal(money) ?? row?.volume ?? null)}
                     </td>
                   </tr>
                 );
@@ -326,88 +426,19 @@ export function Watchlist(props: WatchlistProps) {
         <p className="watchlist__note">
           {traded} of {rows.length} traded ·{" "}
           {live
-            ? `live day ${day || "(waiting for today's tape)"} · buy, sell and unclear from the venue's counters`
-            : `stored session ${storedDay ?? day}`}{" "}
-          · change against the first print
+            ? (flow === undefined || flow.size === 0
+              ? `Day ${factsDay || "not banked"} · daily rows only · buy, sell and unclear need the session tape`
+              : `Live day ${day || "(waiting for today's tape)"} · buy, sell and unclear from the venue's counters`)
+            : `Stored session ${storedDay ?? day}`}{" "}
+          · change against previous close
         </p>
       </section>
 
-      <section className="market" aria-label="live tape, every traded stock">
-        <div className="tape__market">
-          <div className="tape__markethead">
-            <h3 className="tape__title">Live tape · every traded stock</h3>
-            <span className="tape__count">
-              {marketRows.length} traded · net Δ = buy − sell
-            </span>
-          </div>
-          <div className="tape__marketscroll">
-            <table
-              className="tape__markettable"
-              aria-label="live buy, sell, unclear, net delta and total for every traded stock"
-            >
-              <thead>
-                <tr>
-                  <th scope="col">symbol</th>
-                  <th scope="col">buy</th>
-                  <th scope="col">sell</th>
-                  <th scope="col" title="shares the tape could not attribute to a side">unclear</th>
-                  <th scope="col">net Δ</th>
-                  <th scope="col" title="all traded shares this session">total</th>
-                </tr>
-              </thead>
-              <tbody>
-                {marketRows.map(({ row: name, flow: money }) => {
-                  const total = dayTotal(money);
-                  const delta = money?.delta ?? 0;
-                  return (
-                    <tr
-                      key={name.symbol}
-                      className="tape__marketrow"
-                      onClick={() => onSymbol(name.symbol)}
-                    >
-                      <td>
-                        <button
-                          type="button"
-                          className="tape__marketopen"
-                          title={`open ${name.symbol} on the chart`}
-                          onClick={(event) => {
-                            event.stopPropagation();
-                            onSymbol(name.symbol);
-                          }}
-                        >
-                          {name.symbol}
-                        </button>
-                      </td>
-                      <td className="detail__buy">
-                        {side(money?.buy_volume)}
-                      </td>
-                      <td className="detail__sell">
-                        {side(money?.sell_volume)}
-                      </td>
-                      <td className="detail__unclear">
-                        {side(money?.unclassified_volume)}
-                      </td>
-                      <td className={delta > 0 ? "detail__buy"
-                        : delta < 0 ? "detail__sell" : ""}>
-                        {netDelta(money?.delta)}
-                      </td>
-                      <td className="detail__total">
-                        {total == null ? "-" : formatVolume(total)}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      </section>
-
-      <section className="detail" aria-label="symbol detail">
+      <section className="detail" aria-label="Symbol detail">
         {detail === undefined ? (
           <p className="detail__quiet">
             {symbol.length === 0
-              ? "no symbol chosen"
+              ? "No symbol chosen"
               : `${symbol} has no row in this session's catalogue`}
           </p>
         ) : (
@@ -420,7 +451,7 @@ export function Watchlist(props: WatchlistProps) {
             </div>
             <p className="detail__price">
               {detail.close === null
-                ? <span className="detail__absent">no price this session</span>
+                ? <span className="detail__absent">No price this session</span>
                 : formatPrice(detail.close)}
               {detailChange !== null && detail.close !== null ? (
                 <span className={detailChange.change < 0
@@ -438,7 +469,12 @@ export function Watchlist(props: WatchlistProps) {
                 <div className="detail__range">
                   <span className="detail__rangelow">{formatPrice(detail.low)}</span>
                   <span className="detail__rangebar" aria-hidden="true">
-                    <span className="detail__rangepoint" style={{
+                    <span className={detailChange === null
+                      || detailChange.change === 0
+                      ? "detail__rangepoint"
+                      : detailChange.change < 0
+                        ? "detail__rangepoint detail__rangepoint--down"
+                        : "detail__rangepoint detail__rangepoint--up"} style={{
                       left: `${Math.min(100, Math.max(0,
                         (detail.close - detail.low)
                         / Math.max(1e-9, detail.high - detail.low) * 100))}%`,
@@ -450,35 +486,36 @@ export function Watchlist(props: WatchlistProps) {
               : null}
             <dl className="detail__stats detail__stats--flow">
               <div>
-                <dt>buy</dt>
+                <dt>Buy</dt>
                 <dd className="detail__buy">
                   {detailFlow?.buy_volume == null
                     ? "-" : formatVolume(detailFlow.buy_volume)}
                 </dd>
               </div>
               <div>
-                <dt>sell</dt>
+                <dt>Sell</dt>
                 <dd className="detail__sell">
                   {detailFlow?.sell_volume == null
                     ? "-" : formatVolume(detailFlow.sell_volume)}
                 </dd>
               </div>
               <div>
-                <dt>unclear</dt>
+                <dt>Unclear</dt>
                 <dd className="detail__unclear">
                   {detailFlow?.unclassified_volume == null
                     ? "-" : formatVolume(detailFlow.unclassified_volume)}
                 </dd>
               </div>
               <div>
-                <dt>total</dt>
+                <dt>Total</dt>
                 <dd className="detail__total">
                   {dayTotal(detailFlow) == null
-                    ? "-" : formatVolume(dayTotal(detailFlow) as number)}
+                    ? (detail.volume == null ? "-" : formatVolume(detail.volume))
+                    : formatVolume(dayTotal(detailFlow) as number)}
                 </dd>
               </div>
               <div>
-                <dt>delta</dt>
+                <dt>Delta</dt>
                 <dd className={(detailFlow?.delta ?? 0) < 0
                   ? "detail__sell" : "detail__buy"}>
                   {detailFlow?.delta == null
@@ -488,69 +525,128 @@ export function Watchlist(props: WatchlistProps) {
                 </dd>
               </div>
             </dl>
+            {detailFlow?.buy_volume != null || detailFlow?.sell_volume != null
+              ? (
+                <SplitBar buy={detailFlow?.buy_volume ?? 0}
+                          sell={detailFlow?.sell_volume ?? 0} />
+              )
+              : null}
             <dl className="detail__stats">
               <div>
-                <dt>volume</dt>
+                <dt>Volume</dt>
                 <dd>{detail.volume == null
                   ? "-" : formatVolume(detail.volume)}</dd>
               </div>
               <div>
-                <dt>bars</dt>
+                <dt>Bars</dt>
                 <dd>{detail.bars ?? 0}</dd>
               </div>
               <div>
-                <dt>first</dt>
+                <dt>First</dt>
                 <dd>{detail.first === null ? "-" : formatClock(detail.first)}</dd>
               </div>
               <div>
-                <dt>last</dt>
+                <dt>Last</dt>
                 <dd>{detail.last === null ? "-" : formatClock(detail.last)}</dd>
               </div>
             </dl>
             {book !== undefined && book !== null
               ? (
-                <section className="detail__bookwrap" aria-label="live order book">
+                <section className="detail__bookwrap" aria-label="Live order book">
                   <div className="detail__bookhead">
-                    <h3 className="tape__title">Live order book</h3>
+                    <h3 className="tape__title">Order book</h3>
                     {book.last === null ? null : (
                       <span className="tape__count">
-                        last {formatPrice(book.last)}
+                        Last {formatPrice(book.last)}
                       </span>
                     )}
                   </div>
-                  <dl className="detail__book">
-                    <div>
-                      <dt>bid</dt>
-                      <dd className="detail__buy">
-                        {book.bid === null ? "-" : formatPrice(book.bid)}{" "}
-                        <span className="detail__booksize">
-                          {book.bid_size == null ? "" : formatVolume(book.bid_size)}
-                        </span>
-                      </dd>
+                  {/* The depth plate reads the way the book sits: the offer
+                      on top, the spread between, the bid under it, each with
+                      the shares resting there and a bar whose length is that
+                      side's share of the two. */}
+                  <div className="depth">
+                    {/* The book names its own columns: a price with no time
+                        and no size resting behind it is not a quote, so the
+                        three are stated once and each row fills them. */}
+                    <div className="depth__head" aria-hidden="true">
+                      <span>Side</span>
+                      <span>Time</span>
+                      <span>Price</span>
+                      <span>Volume</span>
+                      <span />
                     </div>
-                    <div>
-                      <dt>ask</dt>
-                      <dd className="detail__sell">
-                        {book.ask === null ? "-" : formatPrice(book.ask)}{" "}
-                        <span className="detail__booksize">
-                          {book.ask_size == null ? "" : formatVolume(book.ask_size)}
-                        </span>
-                      </dd>
+                    <div className="depth__row depth__row--ask">
+                      <span className="depth__side">Ask</span>
+                      <span className="depth__time">
+                        {book.at === null ? "–" : formatClock(book.at)}
+                      </span>
+                      <span className="depth__price">
+                        {book.ask === null ? "–" : formatPrice(book.ask)}
+                      </span>
+                      <span className="depth__size">
+                        {book.ask_size == null ? "–" : formatVolume(book.ask_size)}
+                      </span>
+                      <span className="depth__track" aria-hidden="true">
+                        <span className="depth__fill" style={{
+                          width: `${100 - bidShare}%`,
+                        }} />
+                      </span>
                     </div>
-                  </dl>
+                    <div className="depth__mid">
+                      <span>Spread</span>
+                      <span className="depth__spread">
+                        {spread === null ? "–" : formatPrice(spread)}
+                      </span>
+                    </div>
+                    <div className="depth__row depth__row--bid">
+                      <span className="depth__side">Bid</span>
+                      <span className="depth__time">
+                        {book.at === null ? "–" : formatClock(book.at)}
+                      </span>
+                      <span className="depth__price">
+                        {book.bid === null ? "–" : formatPrice(book.bid)}
+                      </span>
+                      <span className="depth__size">
+                        {book.bid_size == null ? "–" : formatVolume(book.bid_size)}
+                      </span>
+                      <span className="depth__track" aria-hidden="true">
+                        <span className="depth__fill" style={{
+                          width: `${bidShare}%`,
+                        }} />
+                      </span>
+                    </div>
+                  </div>
                   <p className="watchlist__note">
                     {book.note.length > 0
                       ? book.note
                       : book.at === null
-                        ? "the tape has not observed this book yet"
-                        : `the broker's own quote, as observed ${formatClock(book.at)}`}
+                        ? "The tape has not observed this book yet"
+                        : `The broker's own quote, as observed ${formatClock(book.at)}`}
                   </p>
                 </section>
               )
               : null}
             {tape !== undefined && tape !== null
               ? (
-                <section className="tape" aria-label="live tape">
+                <section className="sides"
+                  aria-label="Recent buy and sell prints">
+                  <div className="sides__head">
+                    <h4 className="tape__title">Recent transactions</h4>
+                    <span className="sides__count">
+                      {tape.totals?.prints ?? tape.events_total} prints · newest first
+                    </span>
+                  </div>
+                  <div className="sides__grid">
+                    <SideColumn kind="buy" label="Buy" events={buys} />
+                    <SideColumn kind="sell" label="Sell" events={sells} />
+                  </div>
+                </section>
+              )
+              : null}
+            {tape !== undefined && tape !== null
+              ? (
+                <section className="tape" aria-label="Live tape">
                   <div className="tape__head">
                     <h3 className="tape__title">Live prints</h3>
                     <span className="tape__count">
@@ -561,11 +657,11 @@ export function Watchlist(props: WatchlistProps) {
                     <table className="tape__days" aria-label="volume totals by day">
                       <thead>
                         <tr>
-                          <th scope="col">day</th>
-                          <th scope="col">buy</th>
-                          <th scope="col">sell</th>
-                          <th scope="col" title="shares the tape could not attribute to a side">unclear</th>
-                          <th scope="col" title="all traded shares">total</th>
+                          <th scope="col">Day</th>
+                          <th scope="col">Buy</th>
+                          <th scope="col">Sell</th>
+                          <th scope="col" title="Shares the tape could not attribute to a side">Unclear</th>
+                          <th scope="col" title="All traded shares">Total</th>
                         </tr>
                       </thead>
                       <tbody>
@@ -574,7 +670,7 @@ export function Watchlist(props: WatchlistProps) {
                             className={row.day === tape.day
                               ? "tape__day tape__day--now" : "tape__day"}>
                             <td>
-                              {row.day === tape.day ? "today" : row.day}
+                              {row.day === tape.day ? "Today" : row.day}
                             </td>
                             <td className="detail__buy">
                               {row.totals.buy_volume == null
@@ -611,16 +707,16 @@ export function Watchlist(props: WatchlistProps) {
                     <table className="tape__days" aria-label="volume totals by day">
                       <thead>
                         <tr>
-                          <th scope="col">day</th>
-                          <th scope="col">buy</th>
-                          <th scope="col">sell</th>
-                          <th scope="col" title="shares the tape could not attribute to a side">unclear</th>
-                          <th scope="col" title="all traded shares">total</th>
+                          <th scope="col">Day</th>
+                          <th scope="col">Buy</th>
+                          <th scope="col">Sell</th>
+                          <th scope="col" title="Shares the tape could not attribute to a side">Unclear</th>
+                          <th scope="col" title="All traded shares">Total</th>
                         </tr>
                       </thead>
                       <tbody>
                         <tr className="tape__day tape__day--now">
-                          <td>{tape.day === day ? "today" : tape.day}</td>
+                          <td>{tape.day === day ? "Today" : tape.day}</td>
                           <td className="detail__buy">
                             {tape.totals?.buy_volume == null
                               ? "-" : formatVolume(tape.totals.buy_volume)}
@@ -648,52 +744,6 @@ export function Watchlist(props: WatchlistProps) {
                       </tbody>
                     </table>
                   )}
-                  <div className="tape__cols" aria-label="live orders, buy and sell sides">
-                    <div className="tape__col tape__col--buy">
-                      <div className="tape__colhead tape__colhead--buy">buy</div>
-                      <ul className="tape__list tape__list--side">
-                        {buys.length > 0
-                          ? buys.map((event, at) => (
-                            <li key={`b-${event.t}-${at}`} className="tape__row">
-                              <span className="tape__time">
-                                {formatClockSeconds(event.t)}
-                              </span>
-                              <span className="tape__price">
-                                {formatPrice(event.price)}
-                              </span>
-                              <span className="tape__size">
-                                {event.size == null ? "–" : formatVolume(event.size)}
-                              </span>
-                            </li>
-                          ))
-                          : (
-                            <li className="tape__empty">no buys yet</li>
-                          )}
-                      </ul>
-                    </div>
-                    <div className="tape__col tape__col--sell">
-                      <div className="tape__colhead tape__colhead--sell">sell</div>
-                      <ul className="tape__list tape__list--side">
-                        {sells.length > 0
-                          ? sells.map((event, at) => (
-                            <li key={`s-${event.t}-${at}`} className="tape__row">
-                              <span className="tape__time">
-                                {formatClockSeconds(event.t)}
-                              </span>
-                              <span className="tape__price">
-                                {formatPrice(event.price)}
-                              </span>
-                              <span className="tape__size">
-                                {event.size == null ? "–" : formatVolume(event.size)}
-                              </span>
-                            </li>
-                          ))
-                          : (
-                            <li className="tape__empty">no sells yet</li>
-                          )}
-                      </ul>
-                    </div>
-                  </div>
                   {tape.notes.length > 0
                     ? <p className="watchlist__note">{tape.notes.join(" ")}</p>
                     : null}

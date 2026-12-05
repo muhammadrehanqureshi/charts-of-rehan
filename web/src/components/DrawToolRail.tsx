@@ -159,8 +159,9 @@ const TOOLS: readonly {
   readonly tool: DrawTool;
   readonly label: string;
 }[] = [
-  { tool: "cursor", label: "Cross (the chart's own pointer)" },
-  { tool: "trend", label: "Trend line (drag between two bars)" },
+  { tool: "cursor",
+    label: "Cursor (click a drawing to move or delete it)" },
+  { tool: "trend", label: "Trend line (drag between two points)" },
   { tool: "ob", label: "Order block (drag a box over the zone)" },
   { tool: "fib", label: "Fib retracement (drag from swing to swing)" },
   { tool: "profile",
@@ -214,7 +215,7 @@ export function DrawToolRail(props: DrawToolRailProps) {
   );
 
   return (
-    <nav className="tv-rail" aria-label="drawing tools">
+    <nav className="tv-rail" aria-label="Drawing tools">
       {button(tool === "cursor", "cursor", TOOLS[0]!.label, () => pick("cursor"))}
       <div className="tv-rail__sep" aria-hidden="true" />
       {TOOLS.slice(1).map((entry) => button(
