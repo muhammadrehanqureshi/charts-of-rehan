@@ -29,8 +29,11 @@ versioned separately and only moves when a client can observe a difference.
 - An indicator capsule is one flat line - swatch, name, `Pane`, the on/off
   word and the x - instead of a bordered switch and a filled x inside it, and
   an off study is the same capsule at lower contrast rather than a dashed one.
-- `Volume Delta` is a catalogue preset again next to `REHAN1`, whose Pine
-  source seeds every fresh indicator set, so a Reset still ends with both.
+- The catalogue has one volume study: `Net volume` (buy volume minus sell
+  volume). The plain `Volume` pane is gone, and a saved `volume` chip is
+  dropped on read rather than listed as unknown.
+- `REHAN1` and `REHAN2` sit at the foot of the indicator dropdown, after every
+  general study, instead of one at each end of it.
 
 - The official mark is the new `CoR.png`; the README, browser tab, toolbar and
   Desktop shortcut all derive from that one image. The README loads it from
@@ -64,8 +67,14 @@ versioned separately and only moves when a client can observe a difference.
   abandoned request, so the first real series queued behind a second one.
   The span is gone, an aborted request is no longer retried, and the first
   bars request waits until boot has settled the rung and the day.
-- The change pill on the instrument header sits level with the big price
-  instead of hanging about six pixels lower; the quote row is centred.
+- The change pill on the instrument header shares the big price's baseline:
+  the badge's own text sits where `79.75` sits, not hanging under it.
+- A decade's year labels sit on the session each year opens on, so the gaps
+  between `2020` and `2021` match the gap between `2023` and `2024`. The
+  engine's own ticks are a one-minute-per-bar grid whose phase drifts against
+  the calendar, which had named 2020 in February and 2021 in September.
+- `MARKET CLOSED` in the footer is red, the colour of a venue not taking
+  orders, instead of the neutral grey it had drifted to.
 - `Volume Delta` draws on daily, weekly and monthly charts instead of only on
   intraday ones: the per-bar signed-volume fallback already existed, but a
   calendar-rung guard removed the pane before it could use it.

@@ -144,17 +144,11 @@ export const DEFINITIONS: readonly IndicatorDefinition[] = [
     lines: [{ key: "obv", label: "OBV" }],
   },
   {
-    type: "volume",
-    label: "Volume",
-    description: "Total traded volume per bar in its own pane, coloured " +
-      "green on an up bar and red on a down bar.",
-    placement: "pane",
-    params: [],
-    lines: [],
-  },
-  {
     type: "volumedelta",
-    label: "Volume Delta",
+    // The one volume study on the plate: net volume, read as the tape's own
+    // buyer/seller split. A second, raw-total volume pane only printed the
+    // same sessions twice, so the catalogue keeps this one.
+    label: "Net volume",
     description: "Buy volume minus sell volume per bar, from the tape's own " +
       "counters, drawn as per-bar green/red bars.",
     placement: "pane",
@@ -328,7 +322,7 @@ export function createPreset(
 }
 
 /**
- * What a fresh chart opens with: the volume delta strip, then REHAN1's pivot
+ * What a fresh chart opens with: the net volume strip, then REHAN1's pivot
  * boxes and REHAN2's multi-timeframe zones - the owner's own studies, asked
  * for by name, so they are on the plate from the first render rather than
  * buried in the catalogue.

@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 
-import { axisSpanRank, karachiDayText, opensDay } from "./axis";
+import {
+  axisSpanRank,
+  karachiDayText,
+  karachiYearText,
+  opensDay,
+  yearStarts,
+} from "./axis";
 
 /** A Karachi wall-clock stamp as epoch milliseconds. */
 function at(day: string, hour: number, minute: number): number {
@@ -46,5 +52,23 @@ describe("the axis date rule", () => {
 
   it("names the day when the predecessor is unknown", () => {
     expect(opensDay([Number.NaN, at("2026-10-20", 9, 32)], 1)).toBe(true);
+  });
+
+  it("reads the Karachi year of an instant", () => {
+    expect(karachiYearText(at("2026-01-01", 9, 32))).toBe("2026");
+    expect(karachiYearText(Number.NaN)).toBe("");
+  });
+
+  it("opens a year only on the session the year starts on", () => {
+    const times = [
+      at("2022-12-30", 9, 32),
+      at("2023-01-02", 9, 32),
+      at("2023-06-15", 9, 32),
+      at("2024-01-01", 9, 32),
+    ];
+    // A year is named at its first session, never at the next tick inside it.
+    expect(yearStarts(times)).toEqual([0, 1, 3]);
+    expect(yearStarts([])).toEqual([]);
+    expect(yearStarts([Number.NaN])).toEqual([]);
   });
 });
