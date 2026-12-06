@@ -154,6 +154,24 @@ versioned separately and only moves when a client can observe a difference.
 - `tools/sanitize.py --fix` crashed on its own Windows-user-path rewrite
   (a `\U` escape in the replacement template); it rewrites through a lambda
   now.
+- A daily chart no longer folds a decade of the whole market to draw one
+  scrip. The day files answer for every symbol at once, so the daily rung
+  parsed 1.55 million rows to hand back 2,478 of them: 10 to 17 seconds on a
+  cold start, and about a second for every scrip it had not drawn yet. Each
+  symbol's series is now folded once into a pack beside the days it came
+  from, the service's warm pass writes the whole set once per session, and a
+  chart reads one small file: 44 ms warm, 44 ms on the first request after a
+  restart. A pack is named for the day list it was built from, so a new day
+  rebuilds it and a stale one is never read. The day list itself is
+  remembered against the directory's own stamp instead of being stat'd a few
+  thousand times per chart.
+- The watchlist's catalogue no longer costs the chart its CPU. Every fifteen
+  seconds the page asked for every scrip's session facts, and the service
+  rebuilt the whole answer each time - a whole session's tape, the breadth
+  proxy, a fact per symbol, about 1.5 seconds of the one core the chart's own
+  request shares. A stored session's answer is now kept until the store
+  changes and a live one for twelve seconds, which takes a repeat ask to
+  186 ms.
 - Every read the chart makes now goes out through `charts/fetch.py`, a reader
   built on the standard library alone. The new intraday, scrip-trade and
   portal modules had reached for `requests`, which this backend installs

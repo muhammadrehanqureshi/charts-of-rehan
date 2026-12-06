@@ -414,13 +414,18 @@ class TapeSource:
         # this. Warming the store as the service wakes costs one background
         # pass, so the owner's first daily chart is not the one that pays it.
         eod_warm = self._eod
-        threading.Thread(target=self._warm_eod, args=(eod_warm,),
-                         daemon=True, name="eod-warmup").start()
+        threading.Thread(
+            target=self._warm_eod,
+            args=(eod_warm, self._candle_cache is not None),
+            daemon=True, name="eod-warmup").start()
         self._day_override = _as_date(day)
         self._cache: dict[str, tuple[tuple, "tape_bars.TapeBars"]] = {}
         #: Concurrent API workers can ask for the same newly appended file at
         #: once; only one of them should pay the full parse cost.
         self._cache_lock = threading.RLock()
+        #: The last catalogue-with-facts answer, with the key and moment it was
+        #: measured at. See ``_facts_answer``.
+        self._facts_cache: tuple[tuple, float, list[dict]] | None = None
         #: The index-only decade build reads every EOD day. Keep it per
         #: symbol, keyed by the store's day identity, so opening KSE100 and
         #: then KMIALLSHR does not re-read the same files.
@@ -566,6 +571,12 @@ class TapeSource:
                     facts_session = date.fromisoformat(self._eod.days()[-1])
                 except ValueError:
                     pass
+        live = (facts_session == self.session_day()
+                and self.capture_for(facts_session) is not None)
+        if facts:
+            cached = self._facts_answer(session, facts_session, live)
+            if cached is not None:
+                return cached
         index_rows = []
         for symbol in SERVED_INDEX_SYMBOLS:
             rail = self.source_info(symbol, day=session)
@@ -636,7 +647,31 @@ class TapeSource:
         # The indexes stay at the end in the wire catalogue; the UI lifts them
         # to the top where a reader expects them. Keeping the traded symbols
         # first here preserves the documented ordering for existing clients.
-        return rows + index_rows
+        answer = rows + index_rows
+        self._facts_cache = (
+            (session, facts_session, live, len(self._eod.days())),
+            time.monotonic(), answer)
+        return [dict(row) for row in answer]
+
+    #: Seconds a live session's catalogue answer is reused. The watchlist asks
+    #: every fifteen seconds, and rebuilding a whole session's facts - its
+    #: tape, the breadth proxy, a fact for every scrip - costs over a second
+    #: on the one CPU the chart's own request is also waiting for. A stored
+    #: session never changes, so its answer is kept until the store does.
+    FACTS_TTL_SECONDS = 12
+
+    def _facts_answer(self, session: date, facts_session: date,
+                      live: bool) -> list[dict] | None:
+        """The last catalogue-with-facts answer, when it is still the answer."""
+        cached = self._facts_cache
+        if cached is None:
+            return None
+        key = (session, facts_session, live, len(self._eod.days()))
+        if cached[0] != key:
+            return None
+        if live and time.monotonic() - cached[1] >= self.FACTS_TTL_SECONDS:
+            return None
+        return [dict(row) for row in cached[2]]
 
     def _members(self) -> set[str]:
         """The KMIALLSHR names the catalogue is allowed to list.
@@ -1763,7 +1798,7 @@ class TapeSource:
         return rows
 
     @staticmethod
-    def _warm_eod(store: "EodStore") -> None:
+    def _warm_eod(store: "EodStore", pack: bool = False) -> None:
         """Read every banked EOD day once, off the request path.
 
         The store's own per-day cache keys on ISO day strings and is safe to
@@ -1771,7 +1806,18 @@ class TapeSource:
         same cache a live request would, just earlier. A read that raises is
         caught here: a corrupt day file must surface when a chart actually
         asks for it, not kill the warm thread.
+
+        ``pack`` is the long-running service's own switch: when the caller
+        asked for a persistent cache it also wants the store folded into
+        per-symbol packs, so the next start opens a chart without reading the
+        decade. A test or an embedder never asked for a runtime file and
+        never gets one written behind its back.
         """
+        if store.pack_ready():
+            # Every day is already folded into a pack, so the daily rung reads
+            # one small file per symbol. Parsing the whole store again behind
+            # it would take the CPU the first chart is waiting for.
+            return
         try:
             for day_text in store.days():
                 try:
@@ -1779,6 +1825,14 @@ class TapeSource:
                 except (OSError, ValueError):
                     continue
         except OSError:
+            return
+        if not pack:
+            return
+        # The store is in memory anyway: fold it into per-symbol packs now, so
+        # the next start opens a chart without reading the decade at all.
+        try:
+            store.write_packs()
+        except (OSError, ValueError):
             return
 
     def _available_days(self) -> list[date]:
@@ -1812,6 +1866,7 @@ class TapeSource:
             return []
         available = [day for day in self._available_days()
                      if day >= window_start]
+        known = set(available)
         # The exchange's own historical day table: every day the
         # service banked rows for can be drawn on a calendar rung even
         # though no recording holds intraday bars for it. A daily
@@ -1825,7 +1880,8 @@ class TapeSource:
                 continue
             if banked > self.today():
                 break
-            if banked not in available:
+            if banked not in known:
+                known.add(banked)
                 available.append(banked)
         available.sort()
         if session not in available and session >= window_start \
@@ -1853,8 +1909,14 @@ class TapeSource:
     def _calendar_history(self, symbol: str, resolution: str,
                           session: date, day) -> list[Bar]:
         days = self._calendar_days(session, resolution, explicit=day is not None)
+        # The symbol's own banked series answers every day in one read. The
+        # per-day lookup that used to stand here asked the store for one row
+        # at a time, and on a cold store that folded a decade of the whole
+        # market to draw one scrip's chart.
+        by_day = {bar.t[:10]: bar for bar in self._eod.series(symbol)}
         rows: list[Bar] = []
         missing: UpstreamError | None = None
+        minute_backed = False
         for item in days:
             # The exchange's own daily row is the session's authoritative
             # OHLCV: it carries the opening auction and every print, while a
@@ -1862,7 +1924,7 @@ class TapeSource:
             # wins whenever it exists; minutes are the fallback for a day the
             # store has not banked yet (today's forming session, or a day
             # outside its rolling window).
-            banked = self._eod.bar(item, symbol)
+            banked = by_day.get(item.isoformat())
             if banked is not None:
                 rows.append(banked)
                 continue
@@ -1877,9 +1939,14 @@ class TapeSource:
                 if item == session:
                     missing = exc
                 continue
+            minute_backed = True
             rows.extend(part)
         if not rows and missing is not None:
             raise missing
+        if resolution == "1D" and not minute_backed:
+            # One banked row per day, already at its own noon and already in
+            # day order: there is nothing left to fold.
+            return rows
         folded = ladder.aggregate(rows, resolution)
         if resolution == "1D":
             # The exchange's daily row sits at Karachi noon. A fallback fold
