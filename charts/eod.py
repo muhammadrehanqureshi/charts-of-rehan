@@ -40,6 +40,7 @@ import csv
 import re
 import sys
 import tempfile
+import threading
 from datetime import date, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -259,10 +260,24 @@ class EodStore:
 
     def __init__(self, root: Path | str = ROOT / "data" / "eod") -> None:
         self.root = Path(root)
-        #: Banked day reads. A stored day is immutable, so one 
+        #: Banked day reads. A stored day is immutable, so one
         #: symbol -> row map per day is safe to keep for the process
         #: lifetime, and ~250 trading days is a few megabytes at most.
         self._read_cache: dict[str, dict[str, dict]] = {}
+        #: The last directory listing, with the stamp it was taken at. One
+        #: bars request asks for the day list several times, and on a decade
+        #: store that is thousands of stats per chart; the directory's own
+        #: mtime answers "did anything appear or go" without them.
+        self._day_list: tuple[tuple[int, int], list[str]] | None = None
+        #: Packed per-symbol series, by symbol. The day files answer for the
+        #: whole market, so folding them into a daily chart parsed a decade of
+        #: every scrip to draw one - ten seconds on a cold start. The pack is
+        #: that symbol's rows alone, written beside the days it came from.
+        self._series: dict[str, list[Bar]] = {}
+        self._series_lock = threading.RLock()
+        #: A disposable side folder inside the store. Its files are not
+        #: `YYYY-MM-DD.ndjson`, so they are never mistaken for a day.
+        self._series_dir = self.root / ".series"
 
     # ------------------------------------------------------------ addresses
     def day_path(self, day: date | str) -> Path:
@@ -274,6 +289,14 @@ class EodStore:
         """Every stored day, oldest first."""
         if not self.root.is_dir():
             return []
+        try:
+            stamp = self.root.stat()
+        except OSError:
+            return []
+        key = (stamp.st_mtime_ns, stamp.st_size)
+        cached = self._day_list
+        if cached is not None and cached[0] == key:
+            return list(cached[1])
         found = []
         for entry in self.root.iterdir():
             if entry.is_file() and entry.suffix == ".ndjson" \
@@ -283,7 +306,9 @@ class EodStore:
                 except ValueError:
                     continue
                 found.append(entry.stem)
-        return sorted(found)
+        found.sort()
+        self._day_list = (key, found)
+        return list(found)
 
     def read(self, day: date | str) -> dict[str, dict]:
         """The day's rows as a symbol -> row map, or {} when never stored."""
@@ -317,6 +342,9 @@ class EodStore:
                 continue
             self._read_cache.pop(text, None)
             removed.append(text)
+        if removed:
+            self._day_list = None
+            self._series.clear()
         return removed
 
     def _read_file(self, path: Path) -> dict[str, dict]:
@@ -337,6 +365,151 @@ class EodStore:
             if symbol:
                 rows[symbol] = row
         return rows
+
+    def series(self, symbol: str) -> list[Bar]:
+        """Every banked daily bar for one symbol, oldest first.
+
+        A daily chart is one scrip's decade; the day files hold the whole
+        market. This folds the symbol once, keeps the result in memory, and
+        writes it beside the days so the first request after a restart reads
+        one small file instead of parsing every scrip's row for every day.
+        """
+        key = symbol.strip().upper()
+        with self._series_lock:
+            found = self._series.get(key)
+            if found is not None:
+                return found
+            bars = self._read_pack(key)
+            if bars is None:
+                bars = self._fold_series(key)
+                self._write_pack(key, bars)
+            self._series[key] = bars
+            return bars
+
+    def _ready_marker(self) -> Path | None:
+        days = self.days()
+        if not days:
+            return None
+        return self._series_dir / f"ready.{days[-1]}.{len(days)}"
+
+    def pack_ready(self) -> bool:
+        """True when every banked day is already folded into packs.
+
+        The service warms this store on a background thread at startup. Once
+        the whole store has been packed there is nothing to warm: the daily
+        rung reads a symbol's own pack, and re-parsing every day behind it
+        would only take the CPU the first chart is waiting for.
+        """
+        marker = self._ready_marker()
+        if marker is None:
+            return False
+        try:
+            return marker.is_file()
+        except OSError:
+            return False
+
+    def write_packs(self) -> int:
+        """Fold every symbol in the newest day into its own pack.
+
+        Called by the service's warm pass, which has just read every day into
+        memory anyway: writing the packs there is what makes the next start
+        skip that read entirely. Returns how many packs were written.
+        """
+        days = self.days()
+        if not days:
+            return 0
+        try:
+            newest = self.read(days[-1])
+        except (OSError, ValueError):
+            return 0
+        written = 0
+        for symbol in newest:
+            key = symbol.strip().upper()
+            # Written straight to its pack, never memoised: a whole market's
+            # series held for a warm pass would cost hundreds of megabytes to
+            # save a read that has already happened.
+            bars = self._read_pack(key)
+            if bars is None:
+                bars = self._fold_series(key)
+                self._write_pack(key, bars)
+            if bars:
+                written += 1
+        marker = self._ready_marker()
+        if marker is not None:
+            try:
+                marker.parent.mkdir(parents=True, exist_ok=True)
+                marker.write_text(f"{days[-1]} {len(days)}\n", encoding="utf-8")
+            except OSError:
+                return written
+            # A marker for an older day list names a pack set that is gone.
+            try:
+                for old in marker.parent.glob("ready.*"):
+                    if old != marker:
+                        old.unlink(missing_ok=True)
+            except OSError:
+                return written
+        return written
+
+    def _pack_path(self, symbol: str) -> Path | None:
+        days = self.days()
+        if not days:
+            return None
+        return self._series_dir / f"{symbol}.{days[-1]}.{len(days)}.json"
+
+    def _read_pack(self, symbol: str) -> list[Bar] | None:
+        path = self._pack_path(symbol)
+        if path is None or not path.is_file():
+            return None
+        try:
+            stored = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return None
+        if not isinstance(stored, list):
+            return None
+        bars: list[Bar] = []
+        for item in stored:
+            try:
+                day, o, h, l, c, v = item
+                bar = eod_bar(date.fromisoformat(str(day)),
+                              {"o": o, "h": h, "l": l, "c": c, "v": v})
+            except (TypeError, ValueError):
+                return None
+            if bar is not None:
+                bars.append(bar)
+        return bars
+
+    def _fold_series(self, symbol: str) -> list[Bar]:
+        bars: list[Bar] = []
+        for day_text in self.days():
+            try:
+                day = date.fromisoformat(day_text)
+            except ValueError:
+                continue
+            banked = self.bar(day, symbol)
+            if banked is not None:
+                bars.append(banked)
+        return bars
+
+    def _write_pack(self, symbol: str, bars: list[Bar]) -> None:
+        path = self._pack_path(symbol)
+        if path is None:
+            return
+        payload = [[bar.t[:10], bar.o, bar.h, bar.l, bar.c, bar.v]
+                   for bar in bars]
+        try:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            _atomic_write_text(path,
+                               json.dumps(payload, separators=(",", ":")))
+        except OSError:
+            return
+        # A pack named for an older day list is dead weight: the reader only
+        # opens the one that matches today's days, so drop the rest.
+        try:
+            for old in path.parent.glob(f"{symbol}.*.json"):
+                if old != path:
+                    old.unlink(missing_ok=True)
+        except OSError:
+            return
 
     def bar(self, day: date, symbol: str) -> Bar | None:
         """The day's own daily bar for one symbol, or None without a row.
@@ -372,6 +545,10 @@ class EodStore:
         _atomic_write_text(path, "\n".join(lines) + "\n")
         stamp = day.isoformat() if isinstance(day, date) else str(day)
         self._read_cache.pop(stamp, None)
+        # The day list and every packed series are stale the moment a day is
+        # written: a new day is one more bar in every symbol's series.
+        self._day_list = None
+        self._series.clear()
         return len(kept)
 
 
