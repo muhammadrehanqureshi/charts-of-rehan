@@ -349,28 +349,39 @@ def _trade_side(row: Mapping, previous: Mapping | None) -> tuple[str, str]:
 
     The evidence is about the venue's own prints, strongest first:
 
-      * QUOTE: the closing print traded at the ask (a buyer lifted the
-        offer) or at the bid (a seller hit the bid). Only an exact match
-        counts: a book that is inverted or a print that sits outside it
-        says nothing, and is not used.
-      * TICK: the last price moved up or down against the previous row's
-        last price. This is the standard tick rule, applied to the shares
-        the running total moved in the window.
+      * QUOTE, measured against the book that was in force when the print
+        crossed: the PREVIOUS snapshot's bid and ask, never this row's.
+        The row that carries a trade also carries the book the trade left
+        behind, and that refreshed book points the wrong way. PRL on
+        2026-12-01 09:34:06 printed 79.83 as a buyer lifted the offer, and
+        the snapshot's bid had already moved up to 79.83; comparing the
+        print with its own row called that lift a sale at the bid. The print
+        is compared with the midpoint of the pre-trade book, which is the
+        standard quote rule: above the mid is a buyer, below it is a seller.
+      * TICK: the last price moved against the previous row's PRINTED price.
+        A pre-open row carries last = 0, which is "no trade yet", not a
+        price, so it is never used as a tick base.
 
-    A window with neither is unclassified. No field is ever read as a side
-    token: field [7] is the day's change sign (see the module docstring).
+    A window with neither is unclassified, never guessed. No field is ever
+    read as a side token: field [7] is the day's change sign (see the
+    module docstring).
     """
     last = _num(row.get("last"))
-    bid = _num(row.get("bid"))
-    ask = _num(row.get("ask"))
+    if last is None or last <= 0 or previous is None:
+        return "", ""
+    bid = _num(previous.get("bid"))
+    ask = _num(previous.get("ask"))
     if bid is not None and ask is not None and bid > ask:
         bid = ask = None   # an inverted book is not evidence
-    if last is not None and ask is not None and ask > 0 and last == ask:
-        return "B", "quote: print at the ask"
-    if last is not None and bid is not None and bid > 0 and last == bid:
-        return "S", "quote: print at the bid"
-    previous_last = _num(previous.get("last")) if previous is not None else None
-    if last is not None and previous_last is not None:
+    if bid is not None and ask is not None and bid > 0 and ask > 0:
+        middle = (bid + ask) / 2
+        if last > middle:
+            return "B", "quote: print above the pre-trade mid"
+        if last < middle:
+            return "S", "quote: print below the pre-trade mid"
+        # Exactly at the mid: no direction in the quote, so the tick decides.
+    previous_last = _num(previous.get("last"))
+    if previous_last is not None and previous_last > 0:
         if last > previous_last:
             return "B", "tick rule: the print rose"
         if last < previous_last:

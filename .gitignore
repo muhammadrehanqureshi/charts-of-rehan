@@ -55,6 +55,8 @@ desktop.ini
 # local dev-server logs (never in a commit)
 web/vite.out.log
 web/vite.err.log
+charts_service.log
+.preview.log
 
 # agent-session dev artifacts: runtime logs, pids, debug screenshots
 .devlogs/

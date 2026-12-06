@@ -31,7 +31,8 @@ from typing import Any, Iterable, Mapping
 #: from the durable archive, and which file answered. A chart that can show a
 #: finished session has to say which session it is showing.
 #: v3 (2026-10-20) added the full timeframe ladder (``1s`` through ``1M``) and
-#: the computed index proxies ``KSE100`` and ``KMIALLSHR``. The session block
+#: the ``KSE100`` index row (served from the exchange's own level, or a
+#: labelled breadth proxy). The session block
 #: and the bar shape are unchanged; an old consumer keeps reading a v2 series.
 #: v4 (2026-11-09) added the optional ``synthetic`` flag on a bar. It is false
 #: for every real print and true only for a flat no-trade bucket added by the

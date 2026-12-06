@@ -2,7 +2,8 @@
  * The top bar, in TradingView's shape.
  *
  * Left: the brand, the symbol button that opens the quick search, the
- * timeframe chips, the labeled Indicators button and the session picker.
+ * timeframe chips, the screener and indicator menus, and the session
+ * calendar.
  * Right: reload and the theme. Group separators between the clusters, as on
  * the trading terminal. Everything offered here exists in the service's own
  * answer - the chips are only the resolutions it serves, and the session menu
@@ -13,18 +14,20 @@
  */
 
 import type { Resolution, SessionRow } from "../api/types";
-import { formatDay } from "../chart/format";
 import { TIMEFRAMES, timeframeLabel } from "../chart/timeframes";
+import { SessionCalendar } from "./SessionCalendar";
 
 export interface ToolbarProps {
   readonly symbol: string;
   readonly resolution: Resolution;
   readonly onResolution: (resolution: Resolution) => void;
   readonly resolutions: readonly Resolution[];
-  /** The chosen session day, or "" for the live one. */
-  readonly day: string;
   readonly onDay: (day: string) => void;
   readonly sessions: readonly SessionRow[];
+  /** The exchange's current day, so the calendar knows where "today" is. */
+  readonly today: string;
+  /** The day actually drawn, which the calendar opens on and names. */
+  readonly drawnDay: string;
   readonly onRefresh: () => void;
   readonly busy: boolean;
   readonly indicatorsOpen: boolean;
@@ -33,17 +36,13 @@ export interface ToolbarProps {
   readonly onOpenSettings: () => void;
   readonly screenerOpen: boolean;
   readonly onToggleScreener: () => void;
-  /** Flat no-trade buckets for missing session buckets, visibly marked. */
-  readonly fillFlat: boolean;
-  readonly onToggleFillFlat: () => void;
 }
 
 export function Toolbar(props: ToolbarProps) {
   const {
-    symbol, resolution, onResolution, resolutions, day, onDay, sessions,
-    onRefresh, busy, indicatorsOpen, onToggleIndicators, onSearch,
-    onOpenSettings, screenerOpen, onToggleScreener, fillFlat,
-    onToggleFillFlat,
+    symbol, resolution, onResolution, resolutions, onDay, sessions,
+    today, drawnDay, onRefresh, busy, indicatorsOpen, onToggleIndicators,
+    onSearch, onOpenSettings, screenerOpen, onToggleScreener,
   } = props;
   const available = TIMEFRAMES.filter((item) => resolutions.includes(item.id));
 
@@ -74,7 +73,7 @@ export function Toolbar(props: ToolbarProps) {
           onClick={onSearch}
           title="Choose a symbol (opens the quick search)"
         >
-          <span className="toolbar__symbol-name">{symbol || "symbol"}</span>
+          <span className="toolbar__symbol-name">{symbol || "Symbol"}</span>
           <span className="toolbar__symbol-caret" aria-hidden="true">▾</span>
         </button>
       </div>
@@ -82,7 +81,7 @@ export function Toolbar(props: ToolbarProps) {
       <div className="toolbar__sep" aria-hidden="true" />
 
       <div className="toolbar__cell toolbar__cell--grow" role="group"
-           aria-label="timeframe">
+           aria-label="Timeframe">
         {available.map((item) => (
           <button
             key={item.id}
@@ -99,13 +98,17 @@ export function Toolbar(props: ToolbarProps) {
         ))}
       </div>
 
+      {/* A quiet rule between the chips and the two menus: without it the
+          timeframe row ran straight into "Screener". */}
+      <div className="toolbar__sep" aria-hidden="true" />
+
       <div className="toolbar__cell">
         <button
           type="button"
           className={screenerOpen ? "toolbar__menu toolbar__menu--on"
             : "toolbar__menu"}
           aria-expanded={screenerOpen}
-          aria-label={screenerOpen ? "hide the screener" : "show the screener"}
+          aria-label={screenerOpen ? "Hide the screener" : "Show the screener"}
           title="Screen every symbol in this session"
           onClick={onToggleScreener}
         >
@@ -113,20 +116,7 @@ export function Toolbar(props: ToolbarProps) {
         </button>
       </div>
 
-      <div className="toolbar__cell">
-        <button
-          type="button"
-          className={fillFlat ? "toolbar__menu toolbar__menu--on"
-            : "toolbar__menu"}
-          aria-pressed={fillFlat}
-          title={fillFlat
-            ? "Missing session buckets are flat, synthetic zero-volume bars; click to show real bars only"
-            : "Fill missing session buckets with explicitly marked flat zero-volume bars"}
-          onClick={onToggleFillFlat}
-        >
-          Flat fill
-        </button>
-      </div>
+      <div className="toolbar__sep" aria-hidden="true" />
 
       <div className="toolbar__cell">
         <button
@@ -134,7 +124,7 @@ export function Toolbar(props: ToolbarProps) {
           className={indicatorsOpen ? "toolbar__menu toolbar__menu--on"
             : "toolbar__menu"}
           aria-expanded={indicatorsOpen}
-          aria-label={indicatorsOpen ? "hide indicators" : "show indicators"}
+          aria-label={indicatorsOpen ? "Hide indicators" : "Show indicators"}
           title="Show or hide the indicators panel"
           onClick={onToggleIndicators}
         >
@@ -146,32 +136,21 @@ export function Toolbar(props: ToolbarProps) {
       <div className="toolbar__sep" aria-hidden="true" />
 
       <div className="toolbar__cell toolbar__cell--end">
-        <label className="toolbar__session">
-          <span className="visually-hidden">session</span>
-          <select
-            aria-label="session"
-            value={day}
-            onChange={(event) => onDay(event.target.value)}
-          >
-            <option value="">this session (live)</option>
-            {sessions.map((row) => (
-              <option key={row.day} value={row.day}>
-                {formatDay(`${row.day}T00:00:00+05:00`)}
-                {row.current ? " (today)" : ""}
-                {row.archived ? " · stored" : ""}
-              </option>
-            ))}
-          </select>
-        </label>
+        <SessionCalendar
+          sessions={sessions}
+          today={today}
+          drawnDay={drawnDay}
+          onDay={onDay}
+        />
 
         <button type="button" className="toolbar__icon" onClick={onRefresh}
                 disabled={busy}
-                aria-label="reload the chart from the service"
-                title={busy ? "loading…" : "Reload"}>
+                aria-label="Reload the chart from the service"
+                title={busy ? "Loading…" : "Reload"}>
           ↻
         </button>
         <button type="button" className="toolbar__icon"
-                aria-label="open the chart settings"
+                aria-label="Open the chart settings"
                 title="Chart settings"
                 onClick={onOpenSettings}>
           ⚙

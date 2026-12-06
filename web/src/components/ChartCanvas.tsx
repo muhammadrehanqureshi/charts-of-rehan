@@ -28,6 +28,7 @@ import {
   type ISeriesApi,
   type LineData,
   LineStyle,
+  type AutoscaleInfo,
   type MouseEventParams,
   type Time,
   type UTCTimestamp,
@@ -57,22 +58,29 @@ import {
   newDrawingId,
   type AnchoredPoint,
   type Drawing,
+  type DrawingKind,
   type DrawTool,
   type MeasureResult,
 } from "../chart/drawings";
 import {
-  anchorAt,
   frameFor,
+  hitDrawing,
   makePositions,
   paintOverlay,
+  paintSessionBreaks,
+  realTimeAt,
+  type LiquidityZonePaint,
   type OverlayPositions,
   type ProfileBarSource,
 } from "../chart/overlay";
 import { flowColumns } from "../chart/flow";
 import {
+  dayBreaks,
   hasDailyBackfill,
   hasSessionBreaks,
+  isCalendarRung,
   isDailyGrainStamp,
+  type SessionBreak,
   type SessionSchedule,
 } from "../chart/sessions";
 import { formatPrice, formatVolume } from "../chart/format";
@@ -84,9 +92,20 @@ import type {
   SeriesData,
 } from "../indicators/types";
 import { computeIndicators, seriesData } from "../indicators/compute";
+import { definitionFor } from "../indicators/registry";
+import { liquidityZones, scriptDrawsZones } from "../indicators/zones";
+import { liquidityMtf } from "../indicators/liquidityMtf";
 
 const MIN_WIDTH = 320;
 const MIN_HEIGHT = 220;
+/**
+ * The rule between the price pane and a study pane.
+ *
+ * At the theme's hairline (#1f1f1f) the panes read as one undivided plate and
+ * the study looked like a glitch under the candles. One step brighter, and
+ * only the separators: the candles keep the full-weight plate.
+ */
+const PANE_SEPARATOR = "#262b36";
 const RIGHT_OFFSET_BARS = 5;
 /** How many bars the chart shows when it opens, TradingView's own window. */
 const WINDOW_BARS = 160;
@@ -98,6 +117,22 @@ const WINDOW_BARS = 160;
  * not to the view the chart opens on.
  */
 const DAILY_CONTEXT_BARS = 30;
+/**
+ * The narrowest a bar may be drawn when a short series is fitted.
+ *
+ * A rung with one or two candles used to be stretched across the whole
+ * plate: a single 1h candle became a hundred-pixel block with a matching
+ * volume block, which reads as a broken chart rather than as one hour. The
+ * fit keeps the bars at a readable width instead, and the hours the recorder
+ * never saw stay empty.
+ */
+const MIN_BAR_PX = 14;
+
+/** How many logical slots a pane shows for a series of `bars` bars. */
+function slotsFor(width: number, bars: number): number {
+  const fits = Math.round(Math.max(MIN_WIDTH, width) / MIN_BAR_PX);
+  return Math.max(bars, fits);
+}
 
 /**
  * The opening window for a coarse rung.
@@ -225,6 +260,10 @@ export interface ChartCanvasProps {
   readonly drawingsHidden?: boolean;
   /** A drawing the reader just committed: the note belongs to the app. */
   readonly onDrawingComplete?: (drawing: Drawing) => void;
+  /** A kept drawing the reader moved or reshaped. */
+  readonly onDrawingChange?: (drawing: Drawing) => void;
+  /** One drawing the reader deleted, by id. */
+  readonly onDrawingDelete?: (id: string) => void;
   /** The settings dialog's appearance: colours and what shows behind price. */
   readonly appearance?: ChartAppearance;
 }
@@ -234,6 +273,32 @@ interface PaneRef {
   readonly histogram?: ISeriesApi<"Histogram", Time>;
   /** The study pane this output owns, for the off-switch's removal. */
   readonly pane?: number;
+}
+
+/**
+ * What a study pane says about itself, as TradingView's panes do.
+ *
+ * A pane with an axis and no name reads as a broken price chart: the reader
+ * cannot tell which study owns those bars, what the unit is, or what the
+ * value under the pointer is. The definition's own values are kept here so
+ * the legend needs no second pass over the tape.
+ */
+interface StudyLegend {
+  readonly title: string;
+  /** The study's colour, the tick at the head of its legend. */
+  readonly color: string;
+  readonly lines: readonly {
+    readonly label: string;
+    readonly color: string;
+    readonly values: Float64Array;
+  }[];
+  readonly histogram: {
+    readonly values: Float64Array;
+    readonly positive: string;
+    readonly negative: string;
+  } | null;
+  /** The series this study holds, so its pane is found again after a removal. */
+  readonly ref: PaneRef;
 }
 
 interface ChartTimeMap {
@@ -272,6 +337,23 @@ interface EngineState {
   chartTimes: number[];
   /** Per-bar grain: true only for a daily-grain row behind the tape. */
   dailyFlags: boolean[];
+  /**
+   * The session rules this tape earns, with the bar each opens on. Null until
+   * a tape arrives; a calendar rung's list is empty and paints nothing.
+   */
+  rules: SessionRules | null;
+  /** The liquidity study's bands, already in tape instants and prices. */
+  zonePaints: LiquidityZonePaint[];
+  /** Every study pane's own legend, by the study's id. */
+  readonly studies: Map<string, StudyLegend>;
+  /** The legend node written under each study, kept across polls. */
+  readonly studyNodes: Map<string, HTMLElement>;
+}
+
+interface SessionRules {
+  readonly list: SessionBreak[];
+  /** Bars are packed one per slot, so a rule is found by its instant. */
+  indexOf(t: number): number | null;
 }
 
 /** The nearest value at or below `value`, or -1 for an empty list. */
@@ -389,6 +471,8 @@ export function ChartCanvas(props: ChartCanvasProps) {
     drawings,
     drawingsHidden,
     onDrawingComplete,
+    onDrawingChange,
+    onDrawingDelete,
     appearance,
   } = props;
   void live; // the status bar owns liveness; the chart owns candles
@@ -406,6 +490,8 @@ export function ChartCanvas(props: ChartCanvasProps) {
   const wrapper = useRef<HTMLDivElement | null>(null);
   const surface = useRef<HTMLDivElement | null>(null);
   const legend = useRef<HTMLDivElement | null>(null);
+  /** The overlay layer the study panes' own legends are written into. */
+  const studyLayer = useRef<HTMLDivElement | null>(null);
   /**
    * The caption under the plate: which stretch is daily history and where
    * recorded sessions begin, or null when the whole view is recorded.
@@ -437,6 +523,21 @@ export function ChartCanvas(props: ChartCanvasProps) {
     b: AnchoredPoint | null;
   } | null>(null);
   const paintQueued = useRef(false);
+  /** The drawing the reader picked; it wears handles and its × badge. */
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  /** The pointer rests on a kept drawing, which can be grabbed. */
+  const [hovering, setHovering] = useState(false);
+  const selectedRef = useRef<string | null>(null);
+  selectedRef.current = selectedId;
+  /** A grab in progress on a kept drawing: move, or one end. */
+  const editRef = useRef<{
+    id: string;
+    kind: DrawingKind;
+    original: readonly [AnchoredPoint, AnchoredPoint | null];
+    grab: AnchoredPoint;
+    endpoint: 0 | 1 | null;
+    preview: Drawing | null;
+  } | null>(null);
   const timeMap = useRef<ChartTimeMap>({ chartSec: [], realMs: [] });
   /** The bar the previous axis tick landed on: one bar never prints twice. */
   const lastTickIndex = useRef<number>(Number.NaN);
@@ -559,7 +660,7 @@ export function ChartCanvas(props: ChartCanvasProps) {
         // No TV badge, and no link off this page: the chart is the owner's.
         attributionLogo: false,
         fontFamily: "'Trebuchet MS', 'Segoe UI', Verdana, sans-serif",
-        panes: { separatorColor: tokens.border },
+        panes: { separatorColor: PANE_SEPARATOR },
       },
       // The owner's plate: candles, and nothing ruling the space behind them.
       grid: { vertLines: { visible: false }, horzLines: { visible: false } },
@@ -595,19 +696,26 @@ export function ChartCanvas(props: ChartCanvasProps) {
         // sessions look unrelated at different resolutions. TradingView's
         // continuous tape uses uniform spacing; every real bar gets a slot.
         uniformDistribution: true,
-        timeVisible: true,
+        // A calendar rung's bar is a whole session, so a clock on this axis
+        // would invent a trading time the exchange never had.
+        timeVisible: !isCalendarRung(resolution),
         secondsVisible: showSeconds,
         tickMarkFormatter:
           (time: Time) => tickLabel(time),
       },
       localization: {
-        priceFormatter: (price: number) => formatPrice(price, decimals),
+        // No chart-wide priceFormatter here: the engine prefers it over every
+        // series' own priceFormat, so a shares axis on the delta pane printed
+        // as a price. Each series states its own format instead.
         // The axis ticks and the crosshair label are the engine's own
         // formatting paths. Both must translate the packed presentation
         // time back to Karachi; otherwise hover says the first bar's UTC
         // time for every slot.
         timeFormatter: (time: Time) => {
           const moment = momentForChart(timeMap.current, Number(time));
+          if (isCalendarRung(resolution)) {
+            return karachiDayYear.format(moment);
+          }
           return `${karachiDay.format(moment)} ` +
             karachiClock.format(moment);
         },
@@ -620,6 +728,13 @@ export function ChartCanvas(props: ChartCanvasProps) {
     }
 
     const candles = chart.addSeries(CandlestickSeries, {
+      // Karachi prices carry the tape's own decimal count, and the axis, the
+      // last-value label and the crosshair all read it from here.
+      priceFormat: {
+        type: "price",
+        precision: decimals,
+        minMove: 10 ** -decimals,
+      },
       upColor: tokens.up,
       downColor: tokens.down,
       wickUpColor: tokens.up,
@@ -681,7 +796,9 @@ export function ChartCanvas(props: ChartCanvasProps) {
         // Left the chart: the legend falls back to the newest bar.
         const last = state.data === null ? undefined
           : state.data.length - 1;
-        writeLegend(state, last, legendEl, volumeAvailable);
+        writeLegend(state, last, legendEl, volumeAvailable,
+          isCalendarRung(resolution));
+        paintStudyLegends(state, last ?? null, studyLayer.current);
         return;
       }
       const sec = Number(param.time);
@@ -689,8 +806,10 @@ export function ChartCanvas(props: ChartCanvasProps) {
       // nearest bar now that presentation times are spaced, rather than
       // leaving the legend on the previous reading.
       const nearest = nearestIndex(state.barTimes, sec * 1000);
-      writeLegend(state, state.index.get(sec) ?? (nearest >= 0 ? nearest : undefined),
-        legendEl, volumeAvailable);
+      const at = state.index.get(sec) ?? (nearest >= 0 ? nearest : undefined);
+      writeLegend(state, at,
+        legendEl, volumeAvailable, isCalendarRung(resolution));
+      paintStudyLegends(state, at ?? null, studyLayer.current);
     };
     chart.subscribeCrosshairMove(onCrosshair);
 
@@ -699,6 +818,11 @@ export function ChartCanvas(props: ChartCanvasProps) {
         width: Math.max(MIN_WIDTH, surfaceEl.clientWidth),
         height: Math.max(MIN_HEIGHT, surfaceEl.clientHeight),
       });
+      // The panes just changed height: their legends move with them.
+      const resized = engine.current;
+      if (resized !== null) {
+        paintStudyLegends(resized, null, studyLayer.current);
+      }
       // A resize after the fit used to slide the window sideways while the
       // engine held the old bar spacing, so the bars ended as a squeezed
       // band far from the frame's edges (a 17-bar hour chart drew inside
@@ -722,13 +846,14 @@ export function ChartCanvas(props: ChartCanvasProps) {
         const showAll = !hasSessionBreaks(resolution)
           || fitCount.current <= WINDOW_BARS;
         if (showAll) {
-          // Every loaded bar fits: fit the whole tape, then open one bar of
-          // whitespace on each side. fitContent puts the first candle centre
-          // exactly on the left edge, where half of it is clipped.
-          chart.timeScale().fitContent();
+          // Every loaded bar fits: open one bar of whitespace before the
+          // first candle so its centre is not on the edge, and hold the bars
+          // at a readable width rather than stretching a short series over
+          // the whole plate.
+          const slots = slotsFor(surfaceEl.clientWidth, fitCount.current);
           chart.timeScale().setVisibleLogicalRange({
-            from: -1,
-            to: fitCount.current,
+            from: fitCount.current - slots - 1,
+            to: fitCount.current + RIGHT_OFFSET_BARS,
           });
         } else {
           chart.timeScale().setVisibleLogicalRange(open);
@@ -779,10 +904,10 @@ export function ChartCanvas(props: ChartCanvasProps) {
         return;
       }
       const text = firstIntraday === undefined
-        ? `daily candles from ${karachiDayYear.format(new Date(first))}` +
-          " · one candle per day"
-        : `daily candles from ${karachiDayYear.format(new Date(first))}` +
-          " · one candle per day until " +
+        ? `Daily Candles From ${karachiDayYear.format(new Date(first))}` +
+          " · One Candle Per Day"
+        : `Daily Candles From ${karachiDayYear.format(new Date(first))}` +
+          " · One Candle Per Day Until " +
           karachiDayYear.format(new Date(firstIntraday));
       setEdgeNote((current) => (current === text ? current : text));
     };
@@ -814,6 +939,10 @@ export function ChartCanvas(props: ChartCanvasProps) {
       realTimes: [],
       chartTimes: [],
       dailyFlags: [],
+      rules: null,
+      zonePaints: [],
+      studies: new Map(),
+      studyNodes: new Map(),
     };
 
     // The price pane is the chart; a study pane beneath it is a detail, so
@@ -889,6 +1018,10 @@ export function ChartCanvas(props: ChartCanvasProps) {
       ? flowColumns(delta, base.time, series.stepMs())
       : null;
     const hasFlow = flow !== null && flow.buy.some(Number.isFinite);
+    // The delta study draws on every rung. A calendar rung has no minute tape
+    // to split, so the pane falls back to the bar's own session volume, signed
+    // by the candle's direction - the same counter the plain volume strip
+    // prints, read as one net number per session.
     const wantsDelta = indicators.some((item) =>
       item.type === "volumedelta" && item.visible);
     const data: SeriesData = hasFlow
@@ -969,6 +1102,11 @@ export function ChartCanvas(props: ChartCanvasProps) {
     state.dailyFlags = dailyFlags;
     state.chartTimes = chartTimes;
     state.barTimes = chartSec.map((sec) => sec * 1000);
+    // The session rules for this rung, decided on the tape's own instants.
+    // The presentation grid spaces bars one slot apart, so a rule belongs at
+    // the bar its session opens on, found by instant rather than by time.
+    state.rules = sessionRuleMap(realTimes, resolution);
+    state.zonePaints = zonePaintsFor(indicators, accepted);
     state.index.clear();
     const candlesData: CandlestickData[] = [];
     const volumeData: HistogramData[] = [];
@@ -1019,10 +1157,13 @@ export function ChartCanvas(props: ChartCanvasProps) {
     }
 
     buildIndicators(state, indicators, data, tokens);
+    // A study pane is named from the first paint, never only on a hover.
+    paintStudyLegends(state, length - 1, studyLayer.current);
 
     const legendEl = legend.current;
     if (legendEl !== null) {
-      writeLegend(state, length - 1, legendEl, state.volumeShown);
+      writeLegend(state, length - 1, legendEl, state.volumeShown,
+        isCalendarRung(resolution));
     }
 
     if (held !== null) {
@@ -1064,14 +1205,16 @@ export function ChartCanvas(props: ChartCanvasProps) {
           return;
         }
         if (showAll) {
-          // fitContent is the engine's own full-tape fit. A logical range
-          // with from=0 can be ignored while the chart is still laying out,
-          // leaving the oldest sessions cut off at the left edge. Fit first,
-          // then expand by one bar so the first and last candles are whole.
-          timeScale.fitContent();
+          // A logical range with from=0 can be ignored while the chart is
+          // still laying out, leaving the oldest sessions cut off at the
+          // left edge; the extra slot before the first bar keeps the first
+          // and last candles whole. A short series is not stretched: see
+          // MIN_BAR_PX.
+          const slots = slotsFor(surface.current?.clientWidth ?? MIN_WIDTH,
+            candlesData.length);
           timeScale.setVisibleLogicalRange({
-            from: -1,
-            to: candlesData.length,
+            from: candlesData.length - slots - 1,
+            to: candlesData.length + RIGHT_OFFSET_BARS,
           });
         } else {
           timeScale.setVisibleLogicalRange(range);
@@ -1118,7 +1261,7 @@ export function ChartCanvas(props: ChartCanvasProps) {
   useEffect(() => {
     scheduleOverlayPaint();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tool, drawings, drawingsHidden, version, viewKey]);
+  }, [tool, drawings, drawingsHidden, version, viewKey, selectedId]);
 
   const scheduleOverlayPaint = () => {
     if (paintQueued.current) {
@@ -1179,14 +1322,34 @@ export function ChartCanvas(props: ChartCanvasProps) {
       low: state.data.low,
       volume: state.data.volume,
     };
+    // A grab in flight paints its preview; the app only hears the result on
+    // release, so a drag costs no renders and no notebook writes.
+    const edit = editRef.current;
+    const kept = overlayProps.current.drawings ?? [];
+    const shown = edit !== null && edit.preview !== null
+      ? kept.map((drawing) =>
+        (drawing.id === edit.id ? edit.preview! : drawing))
+      : kept;
     paintOverlay(context, state.chart, state.candles, frame, {
-      drawings: overlayProps.current.drawings ?? [],
+      drawings: shown,
       hidden: overlayProps.current.drawingsHidden ?? false,
+      selectedId: edit !== null ? edit.id : selectedRef.current,
       toolColor: "#2962ff",
       midDrag,
       positions,
+      zones: state.zonePaints,
       bars,
     });
+    // Session rules last, so a white dotted line is never hidden under a
+    // drawing. They run down every pane but stop at the time axis.
+    if (state.rules !== null) {
+      const axisHeight = Math.max(0, state.chart.timeScale().height());
+      paintSessionBreaks(context, state.chart, frame, state.rules.list, {
+        line: "rgba(255, 255, 255, 0.55)",
+        label: "rgba(255, 255, 255, 0.75)",
+      }, true, Math.max(0, cssHeight - axisHeight), dpr, false,
+      state.rules.indexOf);
+    }
     if (drag !== null) {
       paintLive(context, state.chart, state.candles, frame, drag, positions,
         bars);
@@ -1224,52 +1387,199 @@ export function ChartCanvas(props: ChartCanvasProps) {
   /**
    * The pointer back into tape coordinates, margins and all.
    *
-   * `anchorAt` answers exactly when the point sits on the engine's own
-   * clock; the margin after the newest bar (where every fresh drawing
-   * naturally starts when the window refuses to scroll further) and the
-   * slivers between bars answered null, which is why tools used to feel
-   * dead there. The fallback rides the engine's own logical index out of
-   * the data, at the series' own bar pace, so the same instant maps back
-   * the same way the overlay paints it.
+   * The overlay paints at a fractional bar index, so the pointer is read the
+   * same way: `coordinateToLogical` answers anywhere on the surface,
+   * including the empty margin after the newest bar, and `realTimeAt` is the
+   * exact inverse of the painter's own `xAt`. Reading the instant through a
+   * nearest-bar lookup instead collapsed that margin onto the last candle,
+   * which is why a long trend stopped dead at the newest bar.
    */
   const anchorFromPointer = (
     state: EngineState,
     x: number,
     y: number,
   ): AnchoredPoint | null => {
-    const direct = anchorAt(state.chart, state.candles, x, y,
-      (chartMs) => realFromChartMs(state, chartMs));
-    if (direct !== null) {
-      return direct;
-    }
     const logical = state.chart.timeScale().coordinateToLogical(x);
     const price = state.candles.coordinateToPrice(y);
-    const times = state.barTimes;
-    if (logical === null || price === null || times.length === 0) {
+    if (logical === null || price === null || state.realTimes.length === 0) {
       return null;
     }
-    const index = Number(logical);
-    const last = times.length - 1;
-    const firstTime = times[0]!;
-    const secondTime = times[1] ?? firstTime;
-    const lastTime = times[last]!;
-    const beforeLast = times[last - 1] ?? firstTime;
-    if (index <= 0) {
-      const pace = secondTime - firstTime;
-      return { t: realFromChartMs(state, firstTime + index * pace), price };
-    }
-    if (index >= last) {
-      const pace = beforeLast - lastTime;
-      return { t: realFromChartMs(state, lastTime + (index - last) * pace), price };
-    }
-    const floorIndex = Math.floor(index);
-    const t0 = times[floorIndex]!;
-    const t1 = times[floorIndex + 1] ?? lastTime;
+    const t = realTimeAt(state.realTimes, Number(logical));
+    return Number.isFinite(t) ? { t, price } : null;
+  };
+
+  /** The overlay's mapping for a pointer, shared by paint and hit-testing. */
+  const pointerFrame = (state: EngineState) => {
+    const el = wrapper.current;
+    const cssWidth = el?.clientWidth ?? 0;
+    const cssHeight = el?.clientHeight ?? 0;
     return {
-      t: realFromChartMs(state, t0 + (t1 - t0) * (index - floorIndex)),
-      price,
+      frame: frameFor(state.chart, cssWidth, cssHeight),
+      positions: makePositions(state.chart, state.candles,
+        state.barTimes, state.realTimes),
     };
   };
+
+  const drawingAt = (state: EngineState, x: number, y: number) => {
+    const list = overlayProps.current.drawings ?? [];
+    if (list.length === 0) {
+      return null;
+    }
+    const { frame, positions } = pointerFrame(state);
+    return hitDrawing(list, x, y, positions, frame);
+  };
+
+  /** Apply a grab in progress: the whole shape, or the end under the pointer. */
+  const onEditMove = (event: PointerEvent) => {
+    const edit = editRef.current;
+    const state = engine.current;
+    const el = wrapper.current;
+    if (edit === null || state === null || el === null) {
+      return;
+    }
+    const rect = el.getBoundingClientRect();
+    const anchor = anchorFromPointer(state, event.clientX - rect.left,
+      event.clientY - rect.top);
+    if (anchor === null) {
+      return;
+    }
+    const [a, b] = edit.original;
+    let points: readonly [AnchoredPoint, AnchoredPoint | null];
+    if (edit.endpoint === 0) {
+      points = [anchor, b];
+    } else if (edit.endpoint === 1) {
+      points = [a, anchor];
+    } else {
+      const dt = anchor.t - edit.grab.t;
+      const dp = anchor.price - edit.grab.price;
+      points = [
+        { t: a.t + dt, price: a.price + dp },
+        b === null ? null : { t: b.t + dt, price: b.price + dp },
+      ];
+    }
+    // A flat never slants: hold the first anchor's level.
+    if (edit.kind === "flatTop" || edit.kind === "flatBottom") {
+      const first = points[0];
+      const second = points[1];
+      points = [first, second === null ? null : { t: second.t, price: first.price }];
+    }
+    edit.preview = { id: edit.id, kind: edit.kind, points };
+    scheduleOverlayPaint();
+  };
+
+  const onEditUp = () => {
+    const edit = editRef.current;
+    editRef.current = null;
+    window.removeEventListener("pointermove", onEditMove);
+    window.removeEventListener("pointerup", onEditUp);
+    window.removeEventListener("pointercancel", onEditUp);
+    if (edit !== null && edit.preview !== null) {
+      onDrawingChange?.(edit.preview);
+    }
+    scheduleOverlayPaint();
+  };
+
+  /**
+   * A kept drawing is grabbable in cursor mode: pressing it picks it up, and
+   * the press is swallowed so the chart does not pan underneath. A press on
+   * empty space is left entirely to the chart, so reading still works.
+   */
+  const onWrapperDown = (event: React.PointerEvent<HTMLDivElement>) => {
+    const state = engine.current;
+    const el = wrapper.current;
+    if (state === null || el === null || drawingActive || event.button !== 0) {
+      return;
+    }
+    const rect = el.getBoundingClientRect();
+    const x = event.clientX - rect.left;
+    const y = event.clientY - rect.top;
+    const found = drawingAt(state, x, y);
+    if (found === null) {
+      if (selectedRef.current !== null) {
+        setSelectedId(null);
+        scheduleOverlayPaint();
+      }
+      return;
+    }
+    event.preventDefault();
+    event.stopPropagation();
+    if (found.badge) {
+      onDrawingDelete?.(found.drawing.id);
+      setSelectedId(null);
+      scheduleOverlayPaint();
+      return;
+    }
+    setSelectedId(found.drawing.id);
+    const grab = anchorFromPointer(state, x, y) ?? found.drawing.points[0];
+    editRef.current = {
+      id: found.drawing.id,
+      kind: found.drawing.kind,
+      original: found.drawing.points,
+      grab,
+      endpoint: found.endpoint,
+      preview: found.drawing,
+    };
+    window.addEventListener("pointermove", onEditMove);
+    window.addEventListener("pointerup", onEditUp);
+    window.addEventListener("pointercancel", onEditUp);
+    scheduleOverlayPaint();
+  };
+
+  /** The pointer over a kept drawing shows the grab cursor. */
+  const onWrapperMove = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (drawingActive || editRef.current !== null) {
+      return;
+    }
+    const state = engine.current;
+    const el = wrapper.current;
+    if (state === null || el === null) {
+      return;
+    }
+    const rect = el.getBoundingClientRect();
+    const found = drawingAt(state, event.clientX - rect.left,
+      event.clientY - rect.top);
+    setHovering(found !== null);
+  };
+
+  // Delete or Backspace removes the picked drawing; Escape lets it go. The
+  // notebook stays until the reader asks for it, so one line can go alone.
+  useEffect(() => {
+    if (selectedId === null) {
+      return undefined;
+    }
+    const pressed = (event: KeyboardEvent) => {
+      const target = event.target as HTMLElement | null;
+      const tag = target?.tagName;
+      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT"
+        || target?.isContentEditable === true) {
+        return;
+      }
+      if (event.key === "Delete" || event.key === "Backspace") {
+        event.preventDefault();
+        event.stopPropagation();
+        onDrawingDelete?.(selectedId);
+        setSelectedId(null);
+        scheduleOverlayPaint();
+        return;
+      }
+      if (event.key === "Escape") {
+        setSelectedId(null);
+        scheduleOverlayPaint();
+      }
+    };
+    window.addEventListener("keydown", pressed, { capture: true });
+    return () =>
+      window.removeEventListener("keydown", pressed, { capture: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedId, onDrawingDelete]);
+
+  // A drawing the app no longer holds cannot stay picked.
+  useEffect(() => {
+    if (selectedId !== null
+      && !(drawings ?? []).some((drawing) => drawing.id === selectedId)) {
+      setSelectedId(null);
+    }
+  }, [drawings, selectedId]);
 
   const onOverlayDown = (event: React.PointerEvent<HTMLCanvasElement>) => {
     const state = engine.current;
@@ -1363,13 +1673,21 @@ export function ChartCanvas(props: ChartCanvasProps) {
     refreshHistoryEdge.current?.();
   }, [series, version, resolution]);
 
+  const grabbable = !drawingActive && hovering;
+
   return (
-    <div className="chart tv-chart" ref={wrapper}>
+    <div
+      className="chart tv-chart"
+      ref={wrapper}
+      onPointerDownCapture={onWrapperDown}
+      onPointerMoveCapture={onWrapperMove}
+      onPointerLeave={() => setHovering(false)}
+    >
       <div
         ref={surface}
         className="chart__canvas chart__tv"
         tabIndex={0}
-        aria-label={`candlestick chart. ${sessionLabel} ${series.length} bars. ` +
+        aria-label={`Candlestick chart. ${sessionLabel} ${series.length} bars. ` +
           "Drag to pan, wheel to zoom."}
         data-bars={series.length}
       />
@@ -1383,6 +1701,8 @@ export function ChartCanvas(props: ChartCanvasProps) {
       </p>
       {/* The TV legend: OHLC + change, live under the pointer. */}
       <div className="tv-legend" ref={legend} aria-live="off" />
+      {/* Each study pane names itself at its own top-left. */}
+      <div className="tv-studies" ref={studyLayer} aria-hidden="true" />
       {/* The drawing overlay: interactive only while a tool is picked, so
           reading (pan, zoom, crosshair) is never blocked by it. */}
       <canvas
@@ -1390,15 +1710,17 @@ export function ChartCanvas(props: ChartCanvasProps) {
         className="tv-overlay"
         style={drawingActive
           ? { pointerEvents: "auto", cursor: "crosshair" }
-          : { pointerEvents: "none" } as React.CSSProperties}
+          : grabbable
+            ? { pointerEvents: "auto", cursor: "grab" }
+            : { pointerEvents: "none" } as React.CSSProperties}
         onPointerDown={onOverlayDown}
         onPointerMove={onOverlayMove}
         onPointerUp={onOverlayUp}
         onPointerCancel={onOverlayUp}
         aria-hidden={drawingActive ? "false" : "true"}
         aria-label={drawingActive
-          ? "drawing surface: click or drag to place the selected tool"
-          : "drawings"}
+          ? "Drawing surface: click or drag to place the selected tool"
+          : "Drawings"}
       />
     </div>
   );
@@ -1414,6 +1736,7 @@ function writeLegend(
   at: number | undefined,
   legendEl: HTMLElement,
   withVolume: boolean,
+  dailyRung = false,
 ): void {
   if (at === undefined || state.data === null
     || at < 0 || at >= state.data.length) {
@@ -1449,6 +1772,11 @@ function writeLegend(
   const net = bought !== undefined && sold !== undefined
     ? bought - sold : Number.NaN;
 
+  // A daily bar wears the noon stamp that keeps it inside its own date. That
+  // stamp is a calendar position, not a trade time, so a calendar rung (and
+  // any daily context row behind an intraday chart) names the day only.
+  const dailyBar = dailyRung || state.dailyFlags[i] === true;
+
   // The reader can turn delta on or off; when active the legend labels the
   // measured tape split, otherwise it reports the venue's raw volume counter.
   const volumeHtml = !withVolume || !state.volumeShown
@@ -1461,8 +1789,12 @@ function writeLegend(
         `${formatVolume(stampedVolume)}</b></span>`;
   legendEl.innerHTML =
     `<span class="tv-legend__stamp">` +
-    `<span class="tv-legend__day">` + karachiDay.format(new Date(stampMs)) +
-    `</span> ` + karachiClock.format(new Date(stampMs)) +
+    `<span class="tv-legend__day">` +
+    (dailyBar
+      ? karachiDayYear.format(new Date(stampMs))
+      : karachiDay.format(new Date(stampMs))) +
+    `</span>` +
+    (dailyBar ? "" : " " + karachiClock.format(new Date(stampMs))) +
     `</span>` +
     `<span class="tv-legend__field">O <b style="color:${colour(open)}">` +
     `${formatPrice(open, 2)}</b></span>` +
@@ -1476,6 +1808,170 @@ function writeLegend(
     `${change >= 0 ? "+" : ""}${formatPrice(change, 2)} ` +
     `(${change >= 0 ? "+" : ""}${changePct.toFixed(2)}%)</span>` +
     volumeHtml;
+}
+
+// ---------------------------------------------------------------------------
+// Study pane legends
+// ---------------------------------------------------------------------------
+
+/** A study's name: the script's own name when it has one, its type otherwise. */
+function studyTitle(spec: IndicatorSpec): string {
+  if (spec.type === "formula") {
+    const raw = spec.params["name"];
+    const named = typeof raw === "string" ? raw.trim() : "";
+    if (named.length > 0) {
+      return named;
+    }
+  }
+  return definitionFor(spec.type)?.label ?? spec.type;
+}
+
+/** One value in a study legend: shares are counted, prices are quoted. */
+function legendValue(value: number): string {
+  if (!Number.isFinite(value)) {
+    return "-";
+  }
+  if (Math.abs(value) >= 10_000) {
+    return formatVolume(value);
+  }
+  return formatPrice(value, 2);
+}
+
+/**
+ * The study panes' legends, TradingView's way.
+ *
+ * Each pane names itself at its top-left with its colour, its name and the
+ * value under the crosshair, so a pane is never an unlabelled axis. The nodes
+ * live in one overlay layer over the plate and are written - never rendered -
+ * so a pointer move costs one innerHTML, not a React pass. The pane index is
+ * found by series identity rather than a stored number: removing a study
+ * shifts every pane below it, and a stale index would put a legend one pane
+ * too high.
+ */
+function paintStudyLegends(
+  state: EngineState,
+  at: number | null,
+  layer: HTMLElement | null,
+): void {
+  if (layer === null) {
+    return;
+  }
+  // A rebuilt engine starts with an empty table over the layer the previous
+  // one wrote its legends into. Those nodes answer to nobody now - a rung
+  // switch would leave a study's name hanging in the price pane - so they go
+  // back before this pass names anything.
+  for (const child of Array.from(layer.children)) {
+    let known = false;
+    for (const node of state.studyNodes.values()) {
+      if (node === child) {
+        known = true;
+        break;
+      }
+    }
+    if (!known) {
+      child.remove();
+    }
+  }
+  // A study that was switched off or removed gives back its node.
+  for (const [id, node] of state.studyNodes) {
+    if (!state.studies.has(id)) {
+      node.remove();
+      state.studyNodes.delete(id);
+    }
+  }
+  if (state.studies.size === 0) {
+    return;
+  }
+  const panes = state.chart.panes();
+  // The top of each pane, in the overlay layer's own pixels. Measured off the
+  // pane rows themselves: adding up the pane heights misses the separators and
+  // leaves the legend floating a row below the pane's own top edge.
+  const layerTop = layer.getBoundingClientRect().top;
+  const tops = panes.map((pane) => {
+    const row = pane.getHTMLElement();
+    return row === null ? 0 : row.getBoundingClientRect().top - layerTop;
+  });
+  // A pane added in this very pass has not been laid out yet: every row
+  // measures zero until the engine draws its first frame, and a legend placed
+  // from those numbers flashes inside the price pane. Name the study now,
+  // then place the names again once the rows have a height.
+  if (tops.length > 1 && tops.every((top) => top === 0)
+      && layer.dataset.relayout !== "1") {
+    layer.dataset.relayout = "1";
+    requestAnimationFrame(() => {
+      delete layer.dataset.relayout;
+      paintStudyLegends(state, null, layer);
+    });
+  }
+  const owns = (study: StudyLegend, series: unknown): boolean =>
+    study.ref.lines.some((line) => (line as unknown) === series)
+      || (study.ref.histogram !== undefined
+        && (study.ref.histogram as unknown) === series);
+  for (const [id, study] of state.studies) {
+    const index = panes.findIndex((pane) =>
+      pane.getSeries().some((series) => owns(study, series)));
+    if (index <= 0) {
+      // The price pane keeps its own OHLC legend, and a study with no series
+      // of its own - a delta study on a calendar rung, say - has no pane to
+      // name. Its node goes with the pane, or it would hang inside the price
+      // pane still reading the last session's delta.
+      const stale = state.studyNodes.get(id);
+      if (stale !== undefined) {
+        stale.remove();
+        state.studyNodes.delete(id);
+      }
+      continue;
+    }
+    let node = state.studyNodes.get(id);
+    if (node === undefined) {
+      node = document.createElement("div");
+      node.className = "tv-study";
+      node.setAttribute("aria-hidden", "true");
+      state.studyNodes.set(id, node);
+    }
+    if (node.parentElement !== layer) {
+      layer.appendChild(node);
+    }
+    node.style.top = `${tops[index] ?? 0}px`;
+    if (!layer.isConnected) {
+      continue;
+    }
+    if (at === null) {
+      continue; // a reflow: the values already written are still right
+    }
+    const i = at;
+    const fields: string[] = [];
+    if (study.histogram !== null) {
+      const net = study.histogram.values[i];
+      if (net !== undefined && Number.isFinite(net)) {
+        const tone = net >= 0 ? "var(--tv-up)" : "var(--tv-down)";
+        fields.push(`<span class="tv-study__field">Δ ` +
+          `<b style="color:${tone}">` +
+          `${net > 0 ? "+" : ""}${formatVolume(net)}</b></span>`);
+      }
+      const bought = state.data?.buy?.[i];
+      const sold = state.data?.sell?.[i];
+      if (bought !== undefined && sold !== undefined
+          && Number.isFinite(bought) && Number.isFinite(sold)) {
+        fields.push(`<span class="tv-study__field">Buy ` +
+          `<b style="color:var(--tv-up)">${formatVolume(bought)}</b></span>`);
+        fields.push(`<span class="tv-study__field">Sell ` +
+          `<b style="color:var(--tv-down)">${formatVolume(sold)}</b></span>`);
+      }
+    }
+    for (const line of study.lines) {
+      const value = line.values[i];
+      if (value === undefined || !Number.isFinite(value)) {
+        continue;
+      }
+      fields.push(`<span class="tv-study__field">${line.label} ` +
+        `<b style="color:${line.color}">${legendValue(value)}</b></span>`);
+    }
+    node.innerHTML =
+      `<span class="tv-study__tick" style="background:${study.color}">` +
+      `</span><span class="tv-study__title">${study.title}</span>` +
+      fields.join("");
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -1585,7 +2081,6 @@ function buildIndicators(
   data: SeriesData,
   tokens: TvTheme,
 ): void {
-  void tokens;
   const view = intradaySeries(data);
   const outputs = computeIndicators(specs, view.data)
     .map((output) => padOutput(output, view.offset, data.length));
@@ -1599,6 +2094,7 @@ function buildIndicators(
   const drawn = new Set(outputs
     .filter((output) => output.error === undefined)
     .map((output) => output.id));
+  const specById = new Map(specs.map((spec) => [spec.id, spec]));
   for (const spec of specs) {
     if (drawn.has(spec.id) || !state.panes.has(spec.id)) {
       continue;
@@ -1663,13 +2159,82 @@ function buildIndicators(
     if (output.histogram !== undefined) {
       const bars = histData(data, output, state.chartTimes);
       if (bars.length > 0) {
+        // A volume study's axis counts shares, not a price: without this the
+        // delta pane printed "20,000,000.00" on every tick.
+        const kind = specById.get(output.id)?.type ?? output.type;
+        const counted = kind === "volumedelta" || kind === "volume";
         histogram = state.chart.addSeries(HistogramSeries, {
           priceLineVisible: false,
-          lastValueVisible: false,
+          lastValueVisible: isPane,
+          base: 0,
+          ...(counted
+            ? {
+              priceFormat: {
+                type: "custom" as const,
+                formatter: (value: number) => countTick(value),
+                tickmarksFormatter: (values: number[]) =>
+                  values.map((value) => countTick(value)),
+              },
+            }
+            : {}),
         }, paneIndex);
         histogram.setData(bars);
         fixRange(histogram, output.range);
+        if (counted && isPane) {
+          // A delta pane is read against zero, so its scale is symmetric:
+          // the visible bars grow up and down equally from the baseline, and
+          // one outsized print cannot squash the pane into a hairline.
+          const cap = deltaSpanCap(bars.map((bar) => bar.value));
+          histogram.applyOptions({
+            autoscaleInfoProvider: (original: () => AutoscaleInfo | null) => {
+              const base = original();
+              const range = base?.priceRange;
+              if (cap <= 0 || range === undefined || range === null) {
+                return base;
+              }
+              const widest = Math.max(
+                Math.abs(range.minValue),
+                Math.abs(range.maxValue),
+              );
+              const span = Math.min(widest, cap);
+              if (span <= 0) {
+                return base;
+              }
+              return {
+                priceRange: { minValue: -span, maxValue: span },
+                margins: base?.margins,
+              };
+            },
+          });
+        }
+        if (isPane) {
+          // Delta is a signed bar: its baseline belongs on the plate.
+          histogram.createPriceLine({
+            price: 0,
+            color: "rgba(209, 212, 220, 0.28)",
+            lineWidth: 1,
+            lineStyle: LineStyle.Dotted,
+            axisLabelVisible: false,
+            title: "",
+          });
+        }
       }
+    }
+    if (isPane) {
+      // Room above the bars for the pane's own legend, and a little air
+      // under them, so a study never reads as clipped at its own frame. A
+      // delta pane keeps the two thirds equal instead: its zero line is the
+      // thing being read, so it belongs near the middle.
+      const counted = output.histogram !== undefined
+        && ((specById.get(output.id)?.type ?? output.type) === "volumedelta"
+          || (specById.get(output.id)?.type ?? output.type) === "volume");
+      state.chart.priceScale("right", paneIndex).applyOptions({
+        scaleMargins: output.histogram === undefined
+          ? { top: 0.16, bottom: 0.08 }
+          : counted
+            ? { top: 0.12, bottom: 0.06 }
+            : { top: 0.26, bottom: 0.04 },
+      });
     }
     const ref: PaneRef = histogram === undefined
       ? { lines }
@@ -1677,12 +2242,228 @@ function buildIndicators(
     state.panes.set(output.id,
       isPane ? { ...ref, pane: paneIndex } : ref);
   }
+  // What each study pane has to say about itself, rebuilt with the series:
+  // the legend reads the same values the lines carry, so it never drifts.
+  state.studies.clear();
+  for (const output of outputs) {
+    const ref = state.panes.get(output.id);
+    if (output.error !== undefined || output.placement !== "pane"
+        || ref === undefined || ref.pane === undefined) {
+      continue;
+    }
+    const spec = specById.get(output.id);
+    state.studies.set(output.id, {
+      title: spec === undefined ? output.label : studyTitle(spec),
+      color: spec?.color ?? output.lines[0]?.color ?? tokens.text,
+      lines: output.lines.map((line) => ({
+        label: line.label,
+        color: line.color,
+        values: line.values,
+      })),
+      histogram: output.histogram === undefined ? null : {
+        values: output.histogram.values,
+        positive: output.histogram.positive,
+        negative: output.histogram.negative,
+      },
+      ref,
+    });
+  }
   // The pane stretch is what a fresh build loses: with the series attached
-  // and measured, pin the price pane at four shares and every study pane
-  // at one, so a pane never collapses back to zero height.
+  // and measured, the price pane keeps the room, every study pane keeps its
+  // share, and a delta pane - which reads two ways from zero - gets a little
+  // more of it, so its bars are not a strip under the price.
+  const weights = new Map<number, number>();
+  for (const ref of state.panes.values()) {
+    if (ref.pane !== undefined && ref.histogram !== undefined) {
+      weights.set(ref.pane, 2);
+    }
+  }
   state.chart.panes().forEach((pane, index) => {
-    pane.setStretchFactor(index === 0 ? 4 : 1);
+    pane.setStretchFactor(index === 0 ? 5 : (weights.get(index) ?? 1));
   });
+}
+
+/** A fixed indicator range (RSI 0-100) pins its pane's scale. */
+/**
+ * The session rules for this rung, plus the bar each one opens on.
+ *
+ * A break names the session by its first bar's real instant, and the chart
+ * draws those bars packed one slot apart; the map is how the painter finds
+ * the rule's column without trusting a calendar between sessions.
+ *
+ * The rule is the date change (see `dayBreaks`), never the exchange's own
+ * lunch: the candles between two rules must be exactly one session of this
+ * rung, so a 1h block holds six candles from Monday to Thursday and five on
+ * Friday, whose lunch is a gap inside one date rather than a second session.
+ * Friday was the case that broke the band rule: it drew a rule at the lunch
+ * and split one session's five candles into three and two.
+ */
+function sessionRuleMap(
+  times: readonly number[],
+  resolution: Resolution,
+): SessionRules | null {
+  const list = dayBreaks(times, resolution);
+  if (list.length === 0) {
+    return null;
+  }
+  const slots = new Map<number, number>();
+  for (let i = 0; i < times.length; i += 1) {
+    const t = times[i];
+    if (t !== undefined && !slots.has(t)) {
+      slots.set(t, i);
+    }
+  }
+  return { list, indexOf: (t) => slots.get(t) ?? null };
+}
+
+function zoneNumber(
+  spec: IndicatorSpec,
+  key: string,
+  fallback: number,
+): number {
+  const value = spec.params[key];
+  const parsed = typeof value === "number" ? value : Number(value);
+  return Number.isFinite(parsed) ? parsed : fallback;
+}
+
+/**
+ * The liquidity zones to paint, when the study is on the chart.
+ *
+ * Computed from the accepted tape, so a zone's bar index and its instant are
+ * the same index and instant the candles use.
+ *
+ * The study is the native one, or a pasted script that opens boxes: its own
+ * "Rehan1" preset is the reader's name for the QoR source, whose box half the
+ * formula engine cannot replay. A script asking for `box.new` therefore gets
+ * this module's bands - the same pivots, the same ATR half-widths - while its
+ * plot half stays the formula's own line. Its parameters are the script's
+ * inputs, which are unavailable here, so the study's defaults, identical to
+ * the source's own defaults, apply.
+ */
+function zonePaintsFor(
+  specs: readonly IndicatorSpec[],
+  bars: readonly ZoneSourceBar[],
+): LiquidityZonePaint[] {
+  const paints: LiquidityZonePaint[] = [];
+  for (const item of specs) {
+    if (!item.visible || item.type !== "liquiditymtf") {
+      continue;
+    }
+    paints.push(...mtfPaintsFor(item, bars));
+  }
+  const spec = specs.find((item) => {
+    if (!item.visible) {
+      return false;
+    }
+    if (item.type === "liquidityzones") {
+      return true;
+    }
+    if (item.type !== "formula") {
+      return false;
+    }
+    const source = item.params["expr"];
+    return typeof source === "string" && scriptDrawsZones(source);
+  });
+  if (spec === undefined || bars.length === 0) {
+    return paints;
+  }
+  const high = new Float64Array(bars.length);
+  const low = new Float64Array(bars.length);
+  const close = new Float64Array(bars.length);
+  const daily = new Uint8Array(bars.length);
+  for (let i = 0; i < bars.length; i += 1) {
+    const bar = bars[i]!;
+    high[i] = bar.high;
+    low[i] = bar.low;
+    close[i] = bar.close;
+    daily[i] = bar.daily ? 1 : 0;
+  }
+  const zones = liquidityZones({ length: bars.length, high, low, close, daily }, {
+    pivotLen: zoneNumber(spec, "pivotLen", 5),
+    halfAtr: zoneNumber(spec, "halfAtr", 0.15),
+    maxDistancePct: zoneNumber(spec, "maxDistancePct", 8),
+    zonesPerSide: zoneNumber(spec, "zonesPerSide", 6),
+  });
+  for (const zone of zones) {
+    const from = bars[zone.from]?.realMs;
+    const to = bars[zone.to]?.realMs;
+    if (from === undefined || to === undefined) {
+      continue;
+    }
+    paints.push({ kind: zone.kind, from, to, top: zone.top, bottom: zone.bottom });
+  }
+  return paints;
+}
+
+/** What the zone studies read from the chart's own bars. */
+interface ZoneSourceBar {
+  readonly realMs: number;
+  readonly open: number;
+  readonly high: number;
+  readonly low: number;
+  readonly close: number;
+  readonly daily: boolean;
+}
+
+/**
+ * REHAN2's boxes: the last confirmed swing each way on every requested
+ * timeframe, tagged with the timeframe that found it, in the tape's own
+ * instants so the overlay maps them like a drawing's anchors.
+ *
+ * A toggle is stored as 1 or 0; anything but zero shows that timeframe.
+ */
+function mtfPaintsFor(
+  spec: IndicatorSpec,
+  bars: readonly ZoneSourceBar[],
+): LiquidityZonePaint[] {
+  const zones = liquidityMtf(bars, {
+    pivotStrength: zoneNumber(spec, "pivotStrength", 3),
+    minZoneTicks: zoneNumber(spec, "minZoneTicks", 2),
+    timeframes: [
+      { label: "5m", minutes: 5, shown: zoneNumber(spec, "show5m", 1) !== 0 },
+      { label: "15m", minutes: 15, shown: zoneNumber(spec, "show15m", 1) !== 0 },
+      { label: "30m", minutes: 30, shown: zoneNumber(spec, "show30m", 1) !== 0 },
+      { label: "1h", minutes: 60, shown: zoneNumber(spec, "show1h", 1) !== 0 },
+    ],
+  });
+  return zones.map((zone) => ({
+    // The script's own inverted mapping: BSL bands are its green, drawn under
+    // a swing low; SSL bands its red, drawn over a swing high.
+    kind: zone.kind === "bsl" ? "demand" : "supply",
+    from: zone.from,
+    to: zone.to,
+    top: zone.top,
+    bottom: zone.bottom,
+    label: zone.label,
+  }));
+}
+
+/**
+ * A shares axis reads "2M / 1M / 0", not "2.00M": the millions and thousands
+ * shorten to the scale's own unit, the way a volume axis does on a terminal.
+ */
+function countTick(value: number): string {
+  return formatVolume(value)
+    .replace(/\.00(?=[KM]$)/, "")
+    .replace(/(\.\d)0(?=[KM]$)/, "$1");
+}
+
+/**
+ * The ceiling a signed bar pane may scale to. A session's own visible bars
+ * set the scale; this only stops a lone auction print - a single bar worth
+ * ten of anything else - from flattening the rest of the pane into a hair.
+ */
+function deltaSpanCap(values: readonly number[]): number {
+  const magnitudes = values
+    .filter((value) => Number.isFinite(value))
+    .map((value) => Math.abs(value))
+    .sort((a, b) => a - b);
+  if (magnitudes.length === 0) {
+    return 0;
+  }
+  const at = (q: number): number =>
+    magnitudes[Math.min(magnitudes.length - 1, Math.floor(q * (magnitudes.length - 1)))] ?? 0;
+  return Math.max(at(0.9) * 1.8, 1);
 }
 
 /** A fixed indicator range (RSI 0-100) pins its pane's scale. */

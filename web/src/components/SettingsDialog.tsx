@@ -88,7 +88,7 @@ export function Dialog({ title, onClose, children }: ModalProps) {
         <header className="settings-dialog__head">
           <h2>{title}</h2>
           <button type="button" className="settings-dialog__close"
-                  aria-label="close the settings"
+                  aria-label="Close the settings"
                   onClick={onClose}>
             ×
           </button>
@@ -119,27 +119,27 @@ export function ChartSettingsDialog(props: ChartSettingsProps) {
     <Dialog title="Chart settings" onClose={onClose}>
       <div className="settings-dialog__body">
         <label className="settings-row">
-          <span>up colour</span>
-          <input type="color" value={appearance.up} aria-label="up colour"
+          <span>Up colour</span>
+          <input type="color" value={appearance.up} aria-label="Up colour"
                  onChange={(event) => onAppearance({ up: event.target.value })} />
         </label>
         <label className="settings-row">
-          <span>down colour</span>
-          <input type="color" value={appearance.down} aria-label="down colour"
+          <span>Down colour</span>
+          <input type="color" value={appearance.down} aria-label="Down colour"
                  onChange={(event) => onAppearance({ down: event.target.value })} />
         </label>
         <label className="settings-row settings-row--check">
-          <span>symbol watermark</span>
+          <span>Symbol watermark</span>
           <input type="checkbox" checked={appearance.watermarkOn}
-                 aria-label="symbol watermark"
+                 aria-label="Symbol watermark"
                  onChange={(event) =>
                    onAppearance({ watermarkOn: event.target.checked })} />
         </label>
       </div>
       <footer className="settings-dialog__foot">
-        <button type="button" onClick={onReset}>reset defaults</button>
+        <button type="button" onClick={onReset}>Reset defaults</button>
         <span className="settings-dialog__note">
-          saved per browser · the tape stays untouched
+          Saved per browser · the tape stays untouched
         </span>
       </footer>
     </Dialog>
@@ -234,10 +234,10 @@ export function IndicatorSettingsDialog(props: IndicatorSettingsProps) {
           <>
             {definition.formula ? (
               <label className="settings-row">
-                <span>name</span>
+                <span>Name</span>
                 <input
                   type="text"
-                  aria-label="script name"
+                  aria-label="Script name"
                   value={String(spec.params["name"] ?? "")}
                   onChange={(event) =>
                     controller.setParam(spec.id, "name", event.target.value)}
@@ -246,12 +246,25 @@ export function IndicatorSettingsDialog(props: IndicatorSettingsProps) {
             ) : null}
             {definition.params.length === 0
               ? <p className="settings-dialog__note">
-                  this indicator has no inputs.
+                  This indicator has no inputs.
                 </p>
               : definition.params.map((param) => (
-              <label key={param.key} className="settings-row">
+              <label
+                key={param.key}
+                className={param.kind === "toggle"
+                  ? "settings-row settings-row--check" : "settings-row"}
+              >
                 <span>{param.label}</span>
-                {param.kind === "number" ? (
+                {param.kind === "toggle" ? (
+                  <input
+                    type="checkbox"
+                    checked={Number(paramValue(spec, param)) !== 0}
+                    aria-label={param.label}
+                    onChange={(event) =>
+                      controller.setParam(spec.id, param.key,
+                        event.target.checked ? 1 : 0)}
+                  />
+                ) : param.kind === "number" ? (
                   <input
                     type="number"
                     value={paramValue(spec, param)}
@@ -302,13 +315,13 @@ export function IndicatorSettingsDialog(props: IndicatorSettingsProps) {
               ))}
             {definition.formula ? (
               <div className="settings-file">
-                <span>load a Pine or text script</span>
+                <span>Load a Pine or text script</span>
                 <button
                   type="button"
                   className="settings-file__button"
                   onClick={() => fileInput.current?.click()}
                 >
-                  choose file
+                  Choose file
                 </button>
                 <input
                   ref={fileInput}
@@ -329,20 +342,20 @@ export function IndicatorSettingsDialog(props: IndicatorSettingsProps) {
         ) : (
           <>
             <label className="settings-row">
-              <span>line colour</span>
-              <input type="color" value={spec.color} aria-label="line colour"
+              <span>Line colour</span>
+              <input type="color" value={spec.color} aria-label="Line colour"
                      onChange={(event) =>
                        controller.setColor(spec.id, event.target.value)} />
             </label>
             <label className="settings-row settings-row--check">
-              <span>visible on the chart</span>
+              <span>Visible on the chart</span>
               <input type="checkbox" checked={spec.visible}
-                     aria-label="visible on the chart"
+                     aria-label="Visible on the chart"
                      onChange={() => controller.toggle(spec.id)} />
             </label>
             {definition?.formula ? (
               <label className="settings-row">
-                <span>draw</span>
+                <span>Draw</span>
                 <select
                   value={spec.placement ?? "overlay"}
                   onChange={(event) =>
@@ -351,8 +364,8 @@ export function IndicatorSettingsDialog(props: IndicatorSettingsProps) {
                         ? "pane" : "overlay",
                     })}
                 >
-                  <option value="overlay">over price</option>
-                  <option value="pane">own pane</option>
+                  <option value="overlay">Over price</option>
+                  <option value="pane">Own pane</option>
                 </select>
               </label>
             ) : null}
@@ -373,9 +386,9 @@ export function IndicatorSettingsDialog(props: IndicatorSettingsProps) {
         ) : null}
         {definition?.formula ? (
           <p className="settings-dialog__note" role="status">
-            {formulaLines} line(s) of the {1_000} a script is
-            allowed. The parser reads the whole script; the chart draws the
-            last plotted line.
+            {formulaLines} line(s) of the {1_000} a script is allowed. The
+            parser reads the whole script; the chart draws the last plotted
+            line.
           </p>
         ) : null}
         {formulaError !== null
@@ -389,14 +402,14 @@ export function IndicatorSettingsDialog(props: IndicatorSettingsProps) {
                   controller.remove(spec.id);
                   onClose();
                 }}>
-          remove indicator
+          Remove indicator
         </button>
         {definition?.formula ? (
           <button type="button" className="settings-dialog__save"
                   disabled={formulaError !== null}
                   title={formulaError ?? "Save and close"}
                   onClick={onClose}>
-            save
+            Save
           </button>
         ) : null}
       </footer>

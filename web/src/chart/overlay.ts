@@ -39,14 +39,33 @@ export interface OverlayFrame {
   readonly plotHeight: number;
 }
 
+/** The price axis's width when the time scale cannot answer, or 60. */
+function axisForFallback(chart: IChartApi): number {
+  try {
+    const measured = Math.round(chart.priceScale("right").width());
+    return Number.isFinite(measured) && measured > 0 ? measured : 60;
+  } catch {
+    return 60;
+  }
+}
+
 /** The measurements of the surface the overlay draws on. */
 export function frameFor(chart: IChartApi, width: number, height: number):
   OverlayFrame {
   let axisWidth = 60;
   try {
-    axisWidth = Math.max(0, Math.round(chart.priceScale("right").width()));
+    // The time scale's own width is the plot's width: it already excludes the
+    // price axis. `priceScale("right").width()` answers 0 on the current
+    // engine, which made every shape believe the axis was free and paint a
+    // retracement's levels over the prices themselves.
+    const plot = Math.round(chart.timeScale().width());
+    if (Number.isFinite(plot) && plot > 0 && plot <= width) {
+      axisWidth = Math.max(0, width - plot);
+    } else {
+      axisWidth = axisForFallback(chart);
+    }
   } catch {
-    axisWidth = 60;
+    axisWidth = axisForFallback(chart);
   }
   let paneHeight = height;
   try {
@@ -112,6 +131,31 @@ export interface VolumeProfile {
 
 /** The ratios every retracement tool draws, low to high. */
 const FIB_RATIOS = [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1] as const;
+
+/**
+ * Each ratio's own colour, from the swing's start to its end.
+ *
+ * One colour per level is what makes the shelf readable at a glance: a reader
+ * who knows 0.618 is green can find it without reading the labels, and the
+ * label of a level is painted in the same colour as its line so the two can
+ * never be paired wrongly. The deepest retracements stay warm, the shallow
+ * ones cool, and the two anchors are neutral because they are the swing's own
+ * prices rather than a retracement of it.
+ */
+const FIB_COLORS: ReadonlyMap<number, string> = new Map([
+  [0, "#cbd5e1"],
+  [0.236, "#ff7b72"],
+  [0.382, "#ffa657"],
+  [0.5, "#e3b341"],
+  [0.618, "#56d364"],
+  [0.786, "#58a6ff"],
+  [1, "#bc8cff"],
+]);
+
+/** The colour of one retracement level; any ratio not listed stays grey. */
+export function fibColor(ratio: number): string {
+  return FIB_COLORS.get(ratio) ?? "#8f9bb3";
+}
 
 export interface FibLevel {
   readonly ratio: number;
@@ -413,6 +457,17 @@ const LINE_MIN_PX = 18;
 // A six-candle hour day needs a rule at roughly 36 px at the default 1h
 // window. Collapse only below that; otherwise every day becomes a month.
 const DENSE_PX = 30;
+// The recorded tape is ruled finer than the calendar history behind it. A 4h
+// session is two candles, and a month of them puts those two candles about
+// twelve pixels apart - the width at which a reader is still counting them.
+// The owner's law is one rule per session from 1m to 4h, so the floor is the
+// session's own two candles at their narrowest legible width (4 px a candle),
+// not a comfortable label rhythm: the twelve-pixel floor this replaces sat
+// exactly on a month of 4h bars and culled the whole plate to month starts.
+// Only a view that cannot give a candle four pixels is a decade, and only
+// then does the tape fall to the month's rule. Daily backfill rows behind it
+// stay on the thirty-pixel floor above.
+const SESSION_PX = 4;
 
 export function breakPlan(
   breaks: readonly SessionBreak[],
@@ -471,8 +526,11 @@ export function breakPlan(
     for (let i = 1; i < items.length; i += 1) {
       span += items[i]!.x - items[i - 1]!.x;
     }
+    // Each grain is judged by its own rhythm: a session of this rung's tape
+    // keeps its rule down to two candles, a day of calendar history only
+    // while there is a month's worth of room.
     const dense = items.length > 1
-      && span / (items.length - 1) < DENSE_PX;
+      && span / (items.length - 1) < (grain ? DENSE_PX : SESSION_PX);
     let lastLine = Number.NEGATIVE_INFINITY;
     for (let i = 0; i < items.length; i += 1) {
       const item = items[i]!;
@@ -595,9 +653,13 @@ export function paintSessionBreaks(
 export interface OverlayShapeInput {
   readonly drawings: readonly Drawing[];
   readonly hidden: boolean;
+  /** The drawing the reader has picked, which wears its own handles. */
+  readonly selectedId?: string | null;
   readonly toolColor: string;
   readonly midDrag: MeasureResult | null;
   readonly positions: OverlayPositions;
+  /** The liquidity study's zones, painted under every drawing. */
+  readonly zones?: readonly LiquidityZonePaint[];
   /** Bars behind the profile tool, or null when the chart holds none. */
   readonly bars?: ProfileBarSource | null;
   /**
@@ -606,6 +668,185 @@ export interface OverlayShapeInput {
    * drawing erases every line already committed.
    */
   readonly clear?: boolean;
+}
+
+/** One band a confirmed swing left behind, in the reader's coordinates. */
+export interface LiquidityZonePaint {
+  readonly kind: "supply" | "demand";
+  /** Tape instants, in milliseconds: where the zone opens and confirms. */
+  readonly from: number;
+  readonly to: number;
+  readonly top: number;
+  readonly bottom: number;
+  /**
+   * A right-edge tag, e.g. "15m BSL". The multi-timeframe study names its
+   * source timeframe, and a tagged box is drawn in the stronger ink: it is
+   * the reader's own marker, not the quiet context the older study gives.
+   */
+  readonly label?: string;
+}
+
+interface ZoneInk {
+  readonly fill: string;
+  readonly edge: string;
+  /** The label's own colour, bright enough to read on the dark plate. */
+  readonly tag: string;
+}
+
+const ZONE_INK: Readonly<Record<"supply" | "demand", ZoneInk>> = {
+  supply: {
+    fill: "rgba(224, 82, 82, 0.12)", edge: "rgba(224, 82, 82, 0.55)",
+    tag: "#e05252",
+  },
+  demand: {
+    fill: "rgba(47, 191, 113, 0.12)", edge: "rgba(47, 191, 113, 0.55)",
+    tag: "#2fbf71",
+  },
+};
+
+/** The tagged study's ink: the same red and green, carried further. */
+const MTF_INK: Readonly<Record<"supply" | "demand", ZoneInk>> = {
+      supply: {
+      fill: "rgba(242, 54, 69, 0.26)", edge: "rgba(255, 96, 108, 0.95)",
+      tag: "#ff606c",
+    },
+    demand: {
+      fill: "rgba(8, 153, 129, 0.26)", edge: "rgba(38, 208, 168, 0.95)",
+      tag: "#26d0a8",
+    },
+};
+
+const TAG_FONT =
+  "600 9px ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", sans-serif";
+const TAG_HEIGHT = 14;
+const TAG_PAD = 5;
+const TAG_GAP = 2;
+
+/** A tag's plate: a rounded rectangle, drawn by hand for the tag's radius. */
+function roundedRect(
+  context: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+  radius: number,
+): void {
+  const r = Math.max(0, Math.min(radius, width / 2, height / 2));
+  context.beginPath();
+  context.moveTo(x + r, y);
+  context.lineTo(x + width - r, y);
+  context.quadraticCurveTo(x + width, y, x + width, y + r);
+  context.lineTo(x + width, y + height - r);
+  context.quadraticCurveTo(x + width, y + height, x + width - r, y + height);
+  context.lineTo(x + r, y + height);
+  context.quadraticCurveTo(x, y + height, x, y + height - r);
+  context.lineTo(x, y + r);
+  context.quadraticCurveTo(x, y, x + r, y);
+  context.closePath();
+}
+
+/** One tag waiting for a free spot at the plot's right edge. */
+interface ZoneTag {
+  readonly label: string;
+  readonly ink: ZoneInk;
+  readonly y: number;
+}
+
+/**
+ * Stack tags that landed on the same price apart instead of over each other.
+ *
+ * Four timeframes can mark the same swing, and two boxes at one price would
+ * put two chips on one pixel row, where the lower one is unreadable. Each tag
+ * keeps its own row: the nearest free one, searched outwards from its price.
+ */
+function placeTags(tags: readonly ZoneTag[], bottomLimit: number): ZoneTag[] {
+  const placed: ZoneTag[] = [];
+  const step = TAG_HEIGHT + TAG_GAP;
+  const lowest = bottomLimit - TAG_HEIGHT - TAG_GAP;
+  const free = (y: number) => placed.every((other) =>
+    y + TAG_HEIGHT + TAG_GAP <= other.y
+    || y >= other.y + TAG_HEIGHT + TAG_GAP);
+  for (const tag of [...tags].sort((a, b) => a.y - b.y)) {
+    const clamp = (y: number) => Math.min(Math.max(y, TAG_GAP), lowest);
+    let y = clamp(tag.y);
+    // Downwards first: a tag pushed down keeps the price order the reader
+    // reads, and the pane's bottom is the slack it needs.
+    for (let attempt = 1; attempt <= 12 && !free(y); attempt += 1) {
+      const shift = Math.ceil(attempt / 2) * step * (attempt % 2 === 1 ? 1 : -1);
+      y = clamp(tag.y + shift);
+    }
+    placed.push({ label: tag.label, ink: tag.ink, y });
+  }
+  return placed;
+}
+
+/**
+ * The liquidity study's boxes: a confirmed swing's price band, held to the
+ * right edge, exactly the way the source script's `extend.right` boxes read.
+ * Tagged bands carry their timeframe at the right edge, as the source's
+ * right-aligned box text does.
+ */
+function paintZones(
+  context: CanvasRenderingContext2D,
+  frame: OverlayFrame,
+  zones: readonly LiquidityZonePaint[],
+  positions: OverlayPositions,
+): void {
+  context.save();
+  const tags: ZoneTag[] = [];
+  for (const zone of zones) {
+    const left = positions.xAt(zone.from);
+    if (left === null || left > frame.plotWidth) {
+      continue;
+    }
+    const confirmed = positions.xAt(zone.to) ?? left;
+    const right = Math.max(frame.plotWidth, confirmed);
+    const top = Math.min(positions.yAt(zone.top), positions.yAt(zone.bottom));
+    const bottom = Math.max(positions.yAt(zone.top), positions.yAt(zone.bottom));
+    // Half an ATR is a thin band, and a few months of 4h bars compress the
+    // price axis until it is a hairline lost among the candles. A box has to
+    // read as a box: three pixels is the least a bordered band can be and
+    // still show its edge, its fill, and the price it holds.
+    const tagged = zone.label !== undefined && zone.label.length > 0;
+    // The tagged study's bands are two ticks thick at most, which a few weeks
+    // of bars on the price axis turns into a hairline. Seven pixels is the
+    // least that still reads as a band with an edge, a fill and a price the
+    // reader can find; the untagged studies keep their own three.
+    const height = Math.max(tagged ? 7 : 3, bottom - top);
+    const ink = tagged ? MTF_INK[zone.kind] : ZONE_INK[zone.kind];
+    context.fillStyle = ink.fill;
+    context.strokeStyle = ink.edge;
+    context.lineWidth = tagged ? 1.4 : 1;
+    context.beginPath();
+    context.rect(left, top, Math.max(0, right - left), height);
+    context.fill();
+    context.stroke();
+    if (tagged) {
+      tags.push({
+        label: zone.label as string,
+        ink,
+        y: top + (height - TAG_HEIGHT) / 2,
+      });
+    }
+  }
+  if (tags.length > 0) {
+    context.font = TAG_FONT;
+    context.textAlign = "left";
+    context.textBaseline = "middle";
+    for (const tag of placeTags(tags, frame.plotHeight)) {
+      const width = context.measureText(tag.label).width + TAG_PAD * 2;
+      const x = Math.max(0, frame.plotWidth - width - TAG_GAP);
+      roundedRect(context, x, tag.y, width, TAG_HEIGHT, 3);
+      context.fillStyle = "rgba(8, 13, 21, 0.88)";
+      context.fill();
+      context.strokeStyle = tag.ink.tag;
+      context.lineWidth = 1;
+      context.stroke();
+      context.fillStyle = tag.ink.tag;
+      context.fillText(tag.label, x + TAG_PAD, tag.y + TAG_HEIGHT / 2 + 0.5);
+    }
+  }
+  context.restore();
 }
 
 /**
@@ -623,6 +864,11 @@ export function paintOverlay(
   void candles;
   if (input.clear !== false) {
     context.clearRect(0, 0, context.canvas.width, context.canvas.height);
+    // Zones are a study, not a drawing: they live under the shapes and stay
+    // up when the reader hides their own lines.
+    if (input.zones !== undefined && input.zones.length > 0) {
+      paintZones(context, frame, input.zones, input.positions);
+    }
   }
   if (input.hidden && input.midDrag === null) {
     return;
@@ -634,6 +880,13 @@ export function paintOverlay(
     }
     paintDrawing(context, frame, drawing,
       input.toolColor, lineWidth, input.positions, input.bars ?? null);
+  }
+  const selectedId = input.selectedId ?? null;
+  if (selectedId !== null && !input.hidden) {
+    const selected = input.drawings.find((item) => item.id === selectedId);
+    if (selected !== undefined) {
+      paintSelection(context, frame, selected, input.positions);
+    }
   }
   if (input.midDrag !== null) {
     paintMeasure(context, input.midDrag, input.toolColor,
@@ -720,6 +973,201 @@ function paintDrawing(
 }
 
 
+/** The pixels a drawing occupies, for hit-testing and its handles. */
+export interface DrawingBox {
+  readonly x1: number;
+  readonly y1: number;
+  readonly x2: number;
+  readonly y2: number;
+  readonly anchors: number;
+}
+
+/** Where a drawing's two ends land, or null when it is off the tape. */
+export function drawingBox(
+  drawing: Drawing,
+  positions: OverlayPositions,
+  frame: OverlayFrame,
+): DrawingBox | null {
+  const a = drawing.points[0];
+  const b = drawing.points[1];
+  const y = positions.yAt(a.price);
+  if (drawing.kind === "hline") {
+    return { x1: 0, y1: y, x2: frame.plotWidth, y2: y, anchors: 1 };
+  }
+  if (drawing.kind === "hray") {
+    const x = positions.xAt(a.t);
+    if (x === null) {
+      return null;
+    }
+    return { x1: x, y1: y, x2: frame.plotWidth, y2: y, anchors: 1 };
+  }
+  if (b === null) {
+    return null;
+  }
+  const x1 = positions.xAt(a.t);
+  const x2 = positions.xAt(b.t);
+  if (x1 === null || x2 === null) {
+    return null;
+  }
+  return { x1, y1: y, x2, y2: positions.yAt(b.price), anchors: 2 };
+}
+
+/** The × badge that deletes one drawing, beside its upper right corner. */
+export const BADGE_RADIUS = 8;
+
+export function deleteBadgeAt(
+  drawing: Drawing,
+  positions: OverlayPositions,
+  frame: OverlayFrame,
+): { x: number; y: number } | null {
+  const box = drawingBox(drawing, positions, frame);
+  if (box === null) {
+    return null;
+  }
+  const right = Math.max(box.x1, box.x2);
+  const top = Math.min(box.y1, box.y2);
+  return {
+    x: Math.min(frame.plotWidth - BADGE_RADIUS, Math.max(BADGE_RADIUS, right + BADGE_RADIUS + 6)),
+    y: Math.max(BADGE_RADIUS + 1, top - BADGE_RADIUS - 2),
+  };
+}
+
+/** How a shape answers a pointer: its body, an end, or its delete badge. */
+export interface DrawingHit {
+  readonly drawing: Drawing;
+  readonly endpoint: 0 | 1 | null;
+  readonly badge: boolean;
+}
+
+/** Pixels from a point to a segment, the usual closest-point distance. */
+function segmentDistance(
+  px: number, py: number,
+  x1: number, y1: number, x2: number, y2: number,
+): number {
+  const dx = x2 - x1;
+  const dy = y2 - y1;
+  const length = dx * dx + dy * dy;
+  if (length === 0) {
+    return Math.hypot(px - x1, py - y1);
+  }
+  const t = Math.max(0, Math.min(1,
+    ((px - x1) * dx + (py - y1) * dy) / length));
+  return Math.hypot(px - (x1 + t * dx), py - (y1 + t * dy));
+}
+
+/**
+ * The drawing under a pointer, newest first, with the grab it offers.
+ *
+ * A shape is grabbable where it is painted: its line, its box, its levels.
+ * The ends win over the body so a long trend can be lengthened rather than
+ * dragged, and the delete badge wins over both so one line can go without
+ * clearing the notebook.
+ */
+export function hitDrawing(
+  drawings: readonly Drawing[],
+  x: number,
+  y: number,
+  positions: OverlayPositions,
+  frame: OverlayFrame,
+  tolerance = 6,
+): DrawingHit | null {
+  for (let index = drawings.length - 1; index >= 0; index -= 1) {
+    const drawing = drawings[index];
+    if (drawing === undefined) {
+      continue;
+    }
+    const badge = deleteBadgeAt(drawing, positions, frame);
+    if (badge !== null
+      && Math.hypot(x - badge.x, y - badge.y) <= BADGE_RADIUS + 2) {
+      return { drawing, endpoint: null, badge: true };
+    }
+    const box = drawingBox(drawing, positions, frame);
+    if (box === null) {
+      continue;
+    }
+    if (box.anchors === 2) {
+      if (Math.hypot(x - box.x1, y - box.y1) <= tolerance + 4) {
+        return { drawing, endpoint: 0, badge: false };
+      }
+      if (Math.hypot(x - box.x2, y - box.y2) <= tolerance + 4) {
+        return { drawing, endpoint: 1, badge: false };
+      }
+    }
+    const left = Math.min(box.x1, box.x2);
+    const right = Math.max(box.x1, box.x2);
+    const top = Math.min(box.y1, box.y2);
+    const bottom = Math.max(box.y1, box.y2);
+    let inside = false;
+    if (drawing.kind === "ob" || drawing.kind === "profile") {
+      inside = x >= left - tolerance && x <= right + tolerance
+        && y >= top - tolerance && y <= bottom + tolerance;
+    } else if (drawing.kind === "fib") {
+      const a = drawing.points[0];
+      const b = drawing.points[1];
+      const swing = segmentDistance(x, y, box.x1, box.y1, box.x2, box.y2);
+      const levels = b === null ? [] : fibLevels(a, b);
+      const nearLevel = x >= left - tolerance && x <= frame.plotWidth
+        && levels.some((level) =>
+          Math.abs(positions.yAt(level.price) - y) <= tolerance);
+      inside = swing <= tolerance || nearLevel;
+    } else if (box.anchors === 1) {
+      inside = Math.abs(y - box.y1) <= tolerance
+        && x >= Math.min(box.x1, left) - tolerance;
+    } else {
+      inside = segmentDistance(x, y, box.x1, box.y1, box.x2, box.y2)
+        <= tolerance;
+    }
+    if (inside) {
+      return { drawing, endpoint: null, badge: false };
+    }
+  }
+  return null;
+}
+
+/** The picked drawing's handles and its delete badge. */
+function paintSelection(
+  context: CanvasRenderingContext2D,
+  frame: OverlayFrame,
+  drawing: Drawing,
+  positions: OverlayPositions,
+): void {
+  const box = drawingBox(drawing, positions, frame);
+  if (box === null) {
+    return;
+  }
+  context.save();
+  if (box.anchors === 2) {
+    for (const point of [{ x: box.x1, y: box.y1 }, { x: box.x2, y: box.y2 }]) {
+      context.fillStyle = "#131722";
+      context.strokeStyle = "#2962ff";
+      context.lineWidth = 1.5;
+      context.beginPath();
+      context.rect(point.x - 4, point.y - 4, 8, 8);
+      context.fill();
+      context.stroke();
+    }
+  }
+  const badge = deleteBadgeAt(drawing, positions, frame);
+  if (badge !== null) {
+    context.fillStyle = "rgba(19, 23, 34, 0.94)";
+    context.strokeStyle = "#2962ff";
+    context.lineWidth = 1.5;
+    context.beginPath();
+    context.arc(badge.x, badge.y, BADGE_RADIUS, 0, Math.PI * 2);
+    context.fill();
+    context.stroke();
+    context.strokeStyle = "#e8ecf6";
+    context.lineWidth = 1.6;
+    context.beginPath();
+    context.moveTo(badge.x - 3, badge.y - 3);
+    context.lineTo(badge.x + 3, badge.y + 3);
+    context.moveTo(badge.x + 3, badge.y - 3);
+    context.lineTo(badge.x - 3, badge.y + 3);
+    context.stroke();
+  }
+  context.restore();
+}
+
 /** The ratio's own label: 0 and 1 stay whole, the rest keep their digits. */
 function ratioText(ratio: number): string {
   if (ratio === 0 || ratio === 1) {
@@ -748,7 +1196,9 @@ function compactVolume(value: number): string {
  *
  * The levels run to the right edge of the plot rather than stopping at the
  * second anchor, which is the terminal's own default: the reader uses them
- * as a shelf for what happens after the swing, not as a box around it.
+ * as a shelf for what happens after the swing, not as a box around it. Each
+ * level owns its colour (see `FIB_COLORS`), so the shelf is a set of distinct
+ * lines rather than one blue fan.
  */
 function paintFib(
   context: CanvasRenderingContext2D,
@@ -769,7 +1219,7 @@ function paintFib(
   context.textAlign = "right";
   context.textBaseline = "middle";
   context.setLineDash([3, 4]);
-  context.strokeStyle = "rgba(41, 98, 255, 0.45)";
+  context.strokeStyle = "rgba(148, 163, 184, 0.55)";
   context.lineWidth = 1;
   context.beginPath();
   context.moveTo(x1, positions.yAt(a.price));
@@ -779,14 +1229,16 @@ function paintFib(
   for (const level of fibLevels(a, b)) {
     const y = Math.round(positions.yAt(level.price)) + 0.5;
     const edge = level.ratio === 0 || level.ratio === 1;
-    context.strokeStyle = edge ? "rgba(41, 98, 255, 0.8)"
-      : "rgba(41, 98, 255, 0.42)";
-    context.lineWidth = edge ? 1.3 : 1;
+    const levelColor = fibColor(level.ratio);
+    context.globalAlpha = edge ? 0.95 : 0.6;
+    context.strokeStyle = levelColor;
+    context.lineWidth = edge ? 1.4 : 1;
     context.beginPath();
     context.moveTo(left, y);
     context.lineTo(right, y);
     context.stroke();
-    context.fillStyle = edge ? "#b9c6e8" : "#8f9bb3";
+    context.globalAlpha = 1;
+    context.fillStyle = levelColor;
     context.fillText(`${ratioText(level.ratio)}  ${level.price.toFixed(2)}`,
       right - 6, Math.max(8, y - 8));
   }
@@ -1008,4 +1460,41 @@ function paintMeasure(
   context.font = "10px 'Trebuchet MS', sans-serif";
   context.fillText(bars, boxX + 6, boxY + 26);
   context.restore();
+}
+
+/**
+ * A presentation bar index - fractional, and past either end - back to the
+ * tape's own instant.
+ *
+ * The inverse of `makePositions().xAt`: inside the series it interpolates
+ * between the two bracketing real instants, outside it extends at the edge
+ * pair's own pace. A nearest-index lookup looked right until the reader
+ * dragged into the margin after the newest bar, where every point collapsed
+ * onto the last candle and a long trend could never reach further right.
+ */
+export function realTimeAt(
+  realTimes: readonly number[],
+  index: number,
+): number {
+  const count = realTimes.length;
+  if (count === 0) {
+    return Number.NaN;
+  }
+  if (count === 1) {
+    return realTimes[0] ?? Number.NaN;
+  }
+  if (index <= 0) {
+    const first = realTimes[0]!;
+    const second = realTimes[1]!;
+    return first + index * (second - first);
+  }
+  if (index >= count - 1) {
+    const last = realTimes[count - 1]!;
+    const before = realTimes[count - 2]!;
+    return last + (index - (count - 1)) * (last - before);
+  }
+  const from = Math.floor(index);
+  const a = realTimes[from]!;
+  const b = realTimes[from + 1]!;
+  return a + (b - a) * (index - from);
 }

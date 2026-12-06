@@ -35,6 +35,7 @@ if str(ROOT) not in sys.path:
 from src.data import market_snapshot  # noqa: E402
 from src.data.sessions import now_karachi  # noqa: E402
 
+from charts import fetch  # noqa: E402
 from charts import sessions  # noqa: E402
 from charts.adapters.base import Capabilities  # noqa: E402
 from charts.contract import (  # noqa: E402
@@ -137,14 +138,11 @@ class PortalSource:
     # ------------------------------------------------------------- fetching
     def _http(self):
         if self._session is None:
-            import requests
-
-            self._session = requests.Session()
-            self._session.headers.update({
-                "user-agent": ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+            self._session = fetch.Session(headers={
+                "User-Agent": ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
                                "AppleWebKit/537.36 (KHTML, like Gecko) "
                                "Chrome/124.0 Safari/537.36"),
-                "accept": "text/html,application/xhtml+xml",
+                "Accept": "text/html,application/xhtml+xml",
             })
         return self._session
 

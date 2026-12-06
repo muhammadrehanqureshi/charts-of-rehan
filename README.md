@@ -12,9 +12,19 @@
 
 A charting service for the exchange's own session, built from this project's own
 market data. It serves candles at twelve resolutions from one second to one
-month, volume, the Karachi session clock, two computed breadth proxies
-(`KSE100` and `KMIALLSHR`), and a measured list of the minutes that are missing,
-over a plain HTTP API plus a React front end.
+month, volume, the Karachi session clock, the exchange's own `KSE100` level,
+every stock in the all-shares universe with its day's buying, selling, unclear
+and total shares, the venue's own order book, and a measured list of the
+minutes that are missing, over a plain HTTP API plus a React front end.
+
+`KMIALLSHR` is the universe, not a chart: the all-shares index row was removed,
+so the toolbar and the catalogue carry `KSE100` and the member scrips. The
+tracked `src/data/universe_kmiall.json` is the recorder's subscription list
+and the offline membership fallback, so a live capture, an archive or the
+daily table can only add member scrips. The daily store keeps a rolling ten
+years of sessions, and both the intraday archive and the daily rows live on
+disk, so a Saturday review reads exactly what Friday banked without a
+recorder and without the exchange.
 
 Two ideas carry the whole design.
 
@@ -66,9 +76,68 @@ python -m charts --source tape --build-archive latest  # store the latest sessio
 python -m charts --source tape --sessions       # list chartable sessions
 ```
 
-To use a private recorder archive, copy its `data/archive/` into this checkout
-or configure an archive directory as documented in `docs/DEPLOYMENT.md`. Never
-commit personal recordings or archive files to the public repository.
+### Where the data lives
+
+Four local, gitignored stores make the charts readable when the exchange is
+closed:
+
+| Path | Holds |
+|---|---|
+| `data/feed_capture/capture_YYYYMMDD.ndjson` | the live read-only recorder's tape, banked while the market trades |
+| `data/archive/YYYY-MM-DD/` | one finished intraday session, symbol by symbol, with its capture's SHA-256 in the manifest |
+| `data/eod/YYYY-MM-DD.ndjson` | the whole market's daily row for one session; the store keeps a rolling ten-year window |
+| `data/universe/kmiall-members.json` | the exchange's KMIALLSHR membership, refreshed weekly so the catalogue lists the 313 stocks rather than the day table's bonds and futures |
+| `data/deep/<rung>/<SYMBOL>.ndjson` | years of coarse bars (5m, 15m, 1h) behind the minute archive, read together with it |
+
+**The ten-year rule.** This system holds and serves ten years of history and no
+more, counted as an anniversary (`charts/eod.py: HISTORY_YEARS`): on 28 Nov 2026
+the first day of data is 28 Nov 2016 and on 29 Nov 2026 it is 29 Nov 2016. Every
+rung obeys it - the daily store is pruned to that floor and refuses older rows on
+read, the minute archive banks nothing older, and the deep history store is
+filtered at the same floor - so no chart can show a candle from before the day
+ten years before today.
+
+The service prefers the live capture, reads the archive for finished sessions,
+and reads `data/eod` for calendar rungs. On a weekend or a holiday, when today
+has no capture, the app opens the newest stored session by itself, and when no
+intraday session exists at all it opens the `1D` rung so the banked daily rows
+are what the reader sees. A daily-only session still shows each stock's own
+close, range and **total volume**; buy, sell and unclear stay dashes until the
+session tape exists, because a daily row carries no side counts.
+
+To bank a finished session, or to restore the daily history:
+
+```bash
+python -m charts --source tape --build-archive latest  # store the newest session
+python -m charts --source tape --sessions              # what can be charted now
+python -m charts.eod backfill --from 2026-10-01 --to 2026-11-20
+python -m charts.eod import-csv eod_history.csv.gz     # a decade already exported
+```
+
+The venue publishes intraday prints for its most recent session only, so the
+recorder and the after-close sweep are the whole of the minute history a fresh
+install has. The chart datafeed keeps years of one-minute bars for every
+scrip, and a window of them can be banked into the same archive, which is what
+makes every intraday rung - not just `1D`, `1W` and `1M` - carry real bars:
+
+```bash
+python -m charts.scstrade import --days 20      # bank 20 finished sessions
+python -m charts.scstrade import --days 60 --symbols PRL OGDC
+```
+
+Each imported session is written whole, on the session law's own minute grid,
+with the pre-open auction folded into the first minute and the post-close
+prints dropped. The archive's manifest names the feed as the source of every
+day it holds, and prices stay as traded.
+
+The portal backfill is paced and stops honestly when the portal refuses. The
+exchange's history endpoint answered a 2016 date during this review, so a
+decade can be filled directly with the backfill command above; an existing
+export (`date,symbol,open,high,low,close,volume`) can also be folded in with
+`import-csv`. A private recorder archive can be copied into `data/archive/`
+or named with an archive directory as documented in `docs/DEPLOYMENT.md`.
+Never commit recordings, archive files or the daily store to the public
+repository.
 
 The front end needs Node for its development server and its build:
 
@@ -76,7 +145,7 @@ The front end needs Node for its development server and its build:
 cd web
 npm install
 npm run dev        # http://localhost:5173, proxying /api to the service
-npm test           # 223 unit tests
+npm test           # 309 unit tests
 npm run build      # writes web/dist, which the service then serves
 ```
 
@@ -96,6 +165,8 @@ rebuilds `web/dist` for the service to serve.
 | `GET /api/symbols` | the symbols this deployment can serve |
 | `GET /api/bars?symbol=..&resolution=..&limit=..` | one chart payload |
 | `GET /api/stream?symbol=..&resolution=..` | Server-Sent Events: `snapshot` once, then `bars` per poll, plus `idle` and a keep-alive comment |
+| `GET /api/orderflow?day=..` | every traded symbol's bought, sold, unclear and total shares for the session |
+| `GET /api/book?symbol=..` | the venue's top of book - bid, ask, sizes - as the tape last saw it |
 | everything else | the built web app from `--static`, with single page app fallback |
 
 See [docs/API.md](docs/API.md) for the payload contract, the error taxonomy and
@@ -108,6 +179,16 @@ the event stream.
 | `tape` | `1s` and `10s` from the recording's own ticks, `1m` from its prints, and `5m` through `1M` folded server-side under the session law | only what the recorder banked; a symbol that started late says so |
 | `portal` | `session`: one bar per trading day from the exchange portal's company page | about five minutes delayed; not an intraday series; a cleared panel is a named failure, not a zero bar |
 | `replay` | `1m` synthetic bars | labelled synthetic and refused unless named on the command line; it exists to test the pipeline offline |
+
+## The trading day, per stock
+
+Every stock in the all-shares universe is a chart, and every traded stock also
+carries its own session totals in the watchlist and the session table: **buy**,
+**sell**, **unclear** (visible shares the tape could not attribute to a side)
+and **total** (the venue's own volume). The detail card adds the venue's top of
+book - best bid, best ask and their resting sizes - from the last observation
+the recorder banked. An index has no book and says so; a thin scrip with no
+resting quote says that too instead of drawing a zero.
 
 ## Failure behaviour
 
@@ -126,7 +207,7 @@ the event stream.
 ## Testing
 
 ```bash
-python -m pytest tests -q     # 281 tests
+python -m pytest tests -q     # 349 tests
 cd web && npm run typecheck && npm test
 python tools/sanitize.py      # must report zero findings before publishing
 ```
@@ -150,6 +231,8 @@ and a fake clock, so none of them waits a real second or touches an exchange.
 - **Loopback by default.** Binding to any other address needs
   `--allow-public-bind`, because a chart service opened to a network is a
   decision, not a default.
+- **No synthetic session fill.** A missing bucket stays whitespace; the chart
+  never bridges a session break with a flat zero-volume candle.
 - **No secrets or personal history.** The service reads local capture files and
   public pages. Credentials are not required. Your session archive stays local
   and is excluded from Git.

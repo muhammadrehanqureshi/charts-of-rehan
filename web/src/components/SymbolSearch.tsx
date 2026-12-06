@@ -151,12 +151,12 @@ export function SymbolSearch(props: SymbolSearchProps) {
           }}
         />
         {loading ? (
-          <p className="quicksearch__quiet">reading the catalogue…</p>
+          <p className="quicksearch__quiet">Reading the catalogue…</p>
         ) : matches.length === 0 ? (
           <p className="quicksearch__quiet">
             {query.trim().length === 0
-              ? "the service reported no symbols for this session"
-              : `nothing on the tape matches ${query.trim().toUpperCase()}`}
+              ? "The service reported no symbols for this session"
+              : `Nothing on the tape matches ${query.trim().toUpperCase()}`}
           </p>
         ) : (
           <ul className="quicksearch__list" id="quicksearch-options"
@@ -177,13 +177,13 @@ export function SymbolSearch(props: SymbolSearchProps) {
                     <span className="quicksearch__symbol">
                       {row.symbol}
                       {row.index === true
-                        ? <span className="row__badge">index</span>
+                        ? <span className="row__badge">Index</span>
                         : null}
                     </span>
                     <span className="quicksearch__price">
                       {close === null
                         ? <span className="quicksearch__quiet-inline">
-                            {(row.bars ?? 0) > 0 ? "no price" : "no bars"}
+                            {(row.bars ?? 0) > 0 ? "No price" : "No bars"}
                           </span>
                         : close.toFixed(2)}
                     </span>
@@ -194,7 +194,7 @@ export function SymbolSearch(props: SymbolSearchProps) {
           </ul>
         )}
         <p className="quicksearch__foot">
-          ↑ ↓ walk · Enter opens · Esc closes - {matches.length === rows.length
+          ↑ ↓ walk · enter opens · esc closes - {matches.length === rows.length
             ? `${rows.length} symbols`
             : `${matches.length} of ${rows.length} symbols`}
         </p>

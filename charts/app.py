@@ -234,7 +234,7 @@ def _warm_symbols(args) -> list[str]:
         # Start with just the indices. A scrip is watched as its chart opens,
         # and expires after the reader leaves: eager universe ingestion polls
         # hundreds of names on the owner's PC even when nobody is viewing them.
-        wanted = ["KSE100", "KMIALLSHR"]
+        wanted = ["KSE100"]
     return wanted
 
 
@@ -328,6 +328,15 @@ def _roll_eod_window(source: TapeSource, logger: logging.Logger) -> str:
     network only for days that are genuinely missing and finished.
     """
     from charts.eod import backfill as eod_backfill, weekday_range
+    from charts.universe import refresh_members
+
+    # The catalogue's stock list is the exchange's KMIALLSHR membership. It
+    # changes on a rebalance, not per request, so the weekly cache is
+    # refreshed from this pass and a failed fetch keeps the old list.
+    try:
+        refresh_members()
+    except Exception as exc:  # noqa: BLE001 - cached membership is the fallback
+        logger.warning("universe: %s: %s", type(exc).__name__, exc)
 
     store = source.eod
     now = sessions.law.now_karachi()
@@ -352,6 +361,14 @@ def _roll_eod_window(source: TapeSource, logger: logging.Logger) -> str:
     session_running = phase in (sessions.law.MarketPhase.OPEN,
                                 sessions.law.MarketPhase.WARMUP,
                                 sessions.law.MarketPhase.BREAK)
+    # The portal keeps the current session's intraday prints only, so after
+    # the close is the last moment a whole day can be banked with its opening
+    # auction and every minute the recorder missed. One sweep per session, in
+    # its own thread: the maintenance cadence must never wait on hundreds of
+    # paced reads.
+    if not session_running and phase in (sessions.law.MarketPhase.POST_CLOSE,
+                                         sessions.law.MarketPhase.CLOSED):
+        _sweep_session_prints(source, today, logger)
     gather_through = today if not session_running \
         else today - timedelta(days=1)
     start = today - timedelta(days=EOD_CATCHUP_DAYS)
@@ -370,6 +387,57 @@ def _roll_eod_window(source: TapeSource, logger: logging.Logger) -> str:
         logger.info(sentence)
         return sentence
     return ""
+
+
+#: Sessions this process has already swept or tried to sweep.
+_SWEPT_SESSIONS: set[str] = set()
+
+
+def _sweep_session_prints(source, today, logger) -> None:
+    """Bank one finished session from the exchange's own intraday prints.
+
+    The exchange's print series cannot be read after the next open, so this
+    is a one-shot pass: it runs once per session, in the background, in its
+    own thread.
+
+    The session it banks is the newest *finished trading session*, not the
+    calendar day. On a Saturday, a holiday or a pre-open morning the venue
+    still holds the previous session's prints, and that is exactly the
+    session a reader opens the chart to see. It is also banked when the
+    recorder has no capture for that session: a day the machine was off is
+    the case this pass exists for, and the venue's own series is the only
+    copy of it left. A day already banked from the print series is left
+    alone, so a restart after the close does not repeat a whole sweep.
+    """
+    from charts import psx_intraday
+
+    day = today
+    while not sessions.law.is_trading_day(day):
+        day -= timedelta(days=1)
+        if (today - day).days > 14:
+            return  # a fortnight of holidays: nothing to bank, and no loop
+    stamp = day.isoformat()
+    if stamp in _SWEPT_SESSIONS:
+        return
+    try:
+        manifest = source.archive.manifest(day) or {}
+    except Exception:  # noqa: BLE001 - an unreadable archive means "sweep it"
+        manifest = {}
+    if manifest.get("source") == psx_intraday.SOURCE:
+        _SWEPT_SESSIONS.add(stamp)
+        return
+    _SWEPT_SESSIONS.add(stamp)
+
+    def run():
+        try:
+            summary = psx_intraday.sweep(day)
+            LOGGER.info("intraday sweep %s: %s", stamp, summary)
+        except Exception as exc:  # noqa: BLE001 - logged, never fatal
+            LOGGER.warning("intraday sweep %s: %s: %s", stamp,
+                           type(exc).__name__, exc)
+
+    threading.Thread(target=run, daemon=True,
+                     name="intraday-sweep").start()
 
 
 def _start_eod_maintenance(source) -> None:

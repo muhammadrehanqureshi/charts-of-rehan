@@ -1,0 +1,107 @@
+/**
+ * The instrument header: what is being charted, at what price, on what day.
+ *
+ * A terminal states the instrument before it draws anything. This strip sits
+ * above the candles and reads left to right in the order a trader asks:
+ * which scrip, then the last price and its move against the previous close,
+ * then the session's own open, high, low, previous close and volume. The
+ * day's range lives in the detail card, which has the room to draw it; a
+ * second one here only repeated the high and low on its left and right.
+ *
+ * Every number here is measured output: the prices are the tape's, the change
+ * base is the previous session's close from the daily store, and the volume is
+ * the venue's overall counter when the tape has one. A fact the service did
+ * not answer prints as an en dash rather than a zero, because an absent
+ * observation is not a price of nothing.
+ */
+
+import type { SymbolFlow, SymbolRow } from "../api/types";
+import { formatPrice, formatVolume } from "../chart/format";
+import { dayTotal, sessionChange } from "./Watchlist";
+
+export interface InstrumentHeaderProps {
+  readonly symbol: string;
+  readonly row: SymbolRow | undefined;
+  /** This symbol's buy/sell split for the session, when the tape has one. */
+  readonly flow?: SymbolFlow | undefined;
+  /** True while the chart is drawing a running session. */
+  readonly live: boolean;
+  readonly loading: boolean;
+}
+
+function shown(value: number | null | undefined, format = formatPrice):
+string {
+  return value === null || value === undefined || !Number.isFinite(value)
+    ? "–" : format(value);
+}
+
+export function InstrumentHeader(props: InstrumentHeaderProps) {
+  const { symbol, row, flow, live, loading } = props;
+  const change = sessionChange(row);
+  const close = row?.close ?? null;
+  const low = row?.low ?? null;
+  const high = row?.high ?? null;
+  const volume = dayTotal(flow) ?? row?.volume ?? null;
+  const tone = change === null || change.change === 0
+    ? "iq__chg--flat"
+    : change.change > 0 ? "iq__chg--up" : "iq__chg--down";
+
+  return (
+    <section className="iq" aria-label="Instrument">
+      <div className="iq__id">
+        <h1 className="iq__sym">{symbol.length > 0 ? symbol : "—"}</h1>
+        <div className="iq__meta">
+          <span className="iq__tag">
+            {row?.index === true ? "Index" : "PSX"}
+          </span>
+          <span className={live ? "iq__mini iq__mini--live" : "iq__mini"}>
+            {live ? "Live session" : "Stored session"}
+          </span>
+        </div>
+      </div>
+
+      <div className="iq__quote">
+        <span className="iq__price">
+          {close === null ? (loading ? "…" : "–") : formatPrice(close)}
+        </span>
+        {change === null ? (
+          <span className="iq__chg iq__chg--flat">No change base</span>
+        ) : (
+          <span className={`iq__chg ${tone}`}>
+            <span className="iq__arrow" aria-hidden="true">
+              {change.change > 0 ? "▲" : change.change < 0 ? "▼" : "•"}
+            </span>
+            {shown(Math.abs(change.change))}
+            <span className="iq__pct">
+              {change.percent >= 0 ? "+" : "−"}
+              {Math.abs(change.percent).toFixed(2)}%
+            </span>
+          </span>
+        )}
+      </div>
+
+      <dl className="iq__stats">
+        <div>
+          <dt>Prev</dt>
+          <dd>{shown(row?.prev_close)}</dd>
+        </div>
+        <div>
+          <dt>Open</dt>
+          <dd>{shown(row?.open)}</dd>
+        </div>
+        <div>
+          <dt>High</dt>
+          <dd>{shown(high)}</dd>
+        </div>
+        <div>
+          <dt>Low</dt>
+          <dd>{shown(low)}</dd>
+        </div>
+        <div>
+          <dt>Volume</dt>
+          <dd>{shown(volume, formatVolume)}</dd>
+        </div>
+      </dl>
+    </section>
+  );
+}

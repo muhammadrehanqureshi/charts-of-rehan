@@ -19,7 +19,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 #: The owner's official image. This is the only source; it is never replaced
 #: by an older upload or a cropped derivative.
-SOURCE = ROOT / "assets" / "charts-of-rehan.png"
+SOURCE = ROOT / "assets" / "charts-of-rehan-official.png"
 
 ICO_SIZES = [16, 24, 32, 48, 64, 128, 256]
 
@@ -27,7 +27,8 @@ ICO_SIZES = [16, 24, 32, 48, 64, 128, 256]
 def main() -> None:
     if not SOURCE.is_file():
         raise SystemExit(
-            "the official logo is missing: expected assets/charts-of-rehan.png"
+            "the official logo is missing: expected "
+            "assets/charts-of-rehan-official.png"
         )
     full = Image.open(SOURCE).convert("RGBA")
     assets = ROOT / "assets"

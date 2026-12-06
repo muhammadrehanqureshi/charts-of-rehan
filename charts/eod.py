@@ -48,26 +48,36 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from charts.contract import Bar  # noqa: E402
+from charts import fetch  # noqa: E402
+from charts.contract import Bar, ContractError  # noqa: E402
 from src.data import sessions as law  # noqa: E402
 from charts.ratelimit import (  # noqa: E402
     CircuitBreaker, Ledger, TokenBucket, UpstreamError, retry_call,
 )
 
 
+#: How far back this system may look, hardcoded: ten years, counted as an
+#: anniversary. On 28 Nov 2026 the first day of data is 28 Nov 2016; on
+#: 29 Nov 2026 it is 29 Nov 2016. Every rung obeys it - the daily store, the
+#: minute archive and the deep history - so no chart can show a row older
+#: than the day ten years before today.
+HISTORY_YEARS = 10
+
+
 def decade_start(today: date) -> date:
     """The same calendar day ten years earlier, leap day included.
 
-    The window is an anniversary, not a fixed 3,653-day count: on 2 Nov
-    2026 it begins on 2 Nov 2016, so the oldest visible row moves forward
-    with the market's own clock instead of leaving a stale session behind.
+    The window is an anniversary, not a fixed 3,653-day count: on 28 Nov
+    2026 it begins on 28 Nov 2016 and the next day on 29 Nov 2016, so the
+    oldest visible row moves forward with the market's own clock instead of
+    leaving a stale session behind.
     """
     try:
-        return today.replace(year=today.year - 10)
+        return today.replace(year=today.year - HISTORY_YEARS)
     except ValueError:
         # 29 February in a non-leap target year: the window starts on the
         # 28th, the last day that exists in that month.
-        return today.replace(year=today.year - 10, day=28)
+        return today.replace(year=today.year - HISTORY_YEARS, day=28)
 
 
 COMPANY_URL = "https://dps.psx.com.pk/company/{symbol}"
@@ -159,11 +169,8 @@ def request_key(session=None, *, symbol: str = "OGDC") -> str:
     key is an upstream change, not a retry.
     """
     if session is None:
-        import requests
-
-        session = requests.Session()
-        session.headers.update({
-            "user-agent": ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+        session = fetch.Session(headers={
+            "User-Agent": ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
                            "AppleWebKit/537.36 (KHTML, like Gecko) "
                            "Chrome/124.0 Safari/537.36"),
         })
@@ -191,11 +198,8 @@ def fetch_day(day: date, *, session=None, key: str | None = None,
     is the one credential that can silently expire.
     """
     if session is None:
-        import requests
-
-        session = requests.Session()
-        session.headers.update({
-            "user-agent": ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+        session = fetch.Session(headers={
+            "User-Agent": ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
                            "AppleWebKit/537.36 (KHTML, like Gecko) "
                            "Chrome/124.0 Safari/537.36"),
         })
@@ -383,11 +387,23 @@ def _atomic_write_text(path: Path, text: str) -> None:
         raise
 
 
-def eod_bar(day: date, row: dict) -> Bar:
-    """One stored row back into the contract's own Bar, at calendar noon."""
+def eod_bar(day: date, row: dict) -> Bar | None:
+    """One stored row back into the contract's own Bar, at calendar noon.
+
+    The exchange's history table occasionally publishes a row whose high is
+    below its own open or close. The contract refuses such a bar rather than
+    drawing one, and refusing the whole catalogue over it would hide every
+    other scrip in the session. The malformed row is therefore skipped for
+    that symbol and day; the absence is honest, and the rest of the market
+    still charts.
+    """
     moment = law._at(day, (12, 0))
-    return Bar.build(t=moment.isoformat(timespec="milliseconds"), o=row["o"],
-                     h=row["h"], l=row["l"], c=row["c"], v=row.get("v") or 0.0)
+    try:
+        return Bar.build(t=moment.isoformat(timespec="milliseconds"),
+                         o=row["o"], h=row["h"], l=row["l"], c=row["c"],
+                         v=row.get("v") or 0.0)
+    except ContractError:
+        return None
 
 
 def import_csv(store: EodStore, file: Path) -> dict:
@@ -470,11 +486,8 @@ def backfill(store: EodStore, *, session=None, key: str | None = None,
     interrupted run resumes without re-reading anything it got.
     """
     if session is None:
-        import requests
-
-        session = requests.Session()
-        session.headers.update({
-            "user-agent": ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+        session = fetch.Session(headers={
+            "User-Agent": ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
                            "AppleWebKit/537.36 (KHTML, like Gecko) "
                            "Chrome/124.0 Safari/537.36"),
         })

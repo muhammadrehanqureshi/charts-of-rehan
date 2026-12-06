@@ -12,6 +12,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { placementFromScript } from "../indicators/expression";
 import {
   createIndicator,
+  createPreset,
   defaultParams,
   definitionFor,
   initialIndicators,
@@ -98,6 +99,8 @@ function readStored(): IndicatorSpec[] {
 export interface IndicatorController {
   readonly specs: readonly IndicatorSpec[];
   readonly add: (type: string) => void;
+  /** Adding one of the owner's own studies, which are formula presets. */
+  readonly addPreset: (id: string) => void;
   readonly remove: (id: string) => void;
   readonly update: (id: string, patch: Partial<IndicatorSpec>) => void;
   readonly setParam: (id: string, key: string, value: number | string) => void;
@@ -119,6 +122,13 @@ export function useIndicators(): IndicatorController {
 
   const add = useCallback((type: string) => {
     const created = createIndicator(type);
+    if (created !== null) {
+      setSpecs((current) => [...current, created]);
+    }
+  }, []);
+
+  const addPreset = useCallback((id: string) => {
+    const created = createPreset(id);
     if (created !== null) {
       setSpecs((current) => [...current, created]);
     }
@@ -172,6 +182,7 @@ export function useIndicators(): IndicatorController {
   const reset = useCallback(() => setSpecs(initialIndicators()), []);
 
   return useMemo(() => ({
-    specs, add, remove, update, setParam, toggle, setColor, reset,
-  }), [specs, add, remove, update, setParam, toggle, setColor, reset]);
+    specs, add, addPreset, remove, update, setParam, toggle, setColor, reset,
+  }), [specs, add, addPreset, remove, update, setParam, toggle, setColor,
+    reset]);
 }

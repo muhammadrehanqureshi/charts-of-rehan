@@ -23,6 +23,13 @@ const dayFormat = new Intl.DateTimeFormat("en-GB", {
   month: "short",
 });
 
+const dayYearFormat = new Intl.DateTimeFormat("en-GB", {
+  timeZone: KARACHI,
+  day: "2-digit",
+  month: "short",
+  year: "numeric",
+});
+
 const stampFormat = new Intl.DateTimeFormat("en-GB", {
   timeZone: KARACHI,
   day: "2-digit",
@@ -54,6 +61,21 @@ export function formatDay(iso: string): string {
     return iso;
   }
   return dayFormat.format(moment);
+}
+
+/**
+ * The calendar day of a daily-grain bar, year included.
+ *
+ * A daily bar is stamped at Karachi noon only so it sorts inside its own
+ * date. Printing that clock reads as a midday trade that never happened, so
+ * a calendar rung names the day and stops there.
+ */
+export function formatDayYear(iso: string): string {
+  const moment = new Date(iso);
+  if (Number.isNaN(moment.getTime())) {
+    return iso;
+  }
+  return dayYearFormat.format(moment);
 }
 
 export function formatStamp(iso: string): string {

@@ -487,7 +487,17 @@ export class ChartClient {
     timeoutMs?: number,
   ): Promise<unknown> {
     let lastError: ApiError | null = null;
+    // Read through a call so a narrowing of the first check does not make the
+    // later one look like a comparison against a constant type.
+    const cancelled = () => signal?.aborted === true;
     for (let attempt = 1; attempt <= this.attempts; attempt += 1) {
+      // A caller that has moved on - a new symbol, a new rung, a session
+      // picked while this answer was in flight - must not be retried: the
+      // retry would fetch a chart nobody is looking at, and a 15,000-bar
+      // minute span is a megabyte of work for the service and the parser.
+      if (cancelled()) {
+        throw new ApiError("TIMEOUT", "the caller cancelled the request");
+      }
       try {
         return await this.once(url, signal, timeoutMs);
       } catch (error) {
@@ -496,6 +506,9 @@ export class ChartClient {
             ? error
             : new ApiError("INTERNAL", describe(error));
         lastError = failure;
+        if (cancelled()) {
+          throw failure;
+        }
         if (!failure.retryable || attempt === this.attempts) {
           throw failure;
         }
@@ -519,6 +532,9 @@ export class ChartClient {
     signal?: AbortSignal,
     requestedTimeoutMs?: number,
   ): Promise<unknown> {
+    if (signal?.aborted === true) {
+      throw new ApiError("TIMEOUT", "the caller cancelled the request");
+    }
     const controller = new AbortController();
     const timeoutMs = requestedTimeoutMs ?? this.timeoutMs;
     const timeout = setTimeout(() => controller.abort(), timeoutMs);

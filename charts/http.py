@@ -470,7 +470,11 @@ class ChartHandler(BaseHTTPRequestHandler):
             # the store actually holds rather than its newest two years.
             limit_raw = query.get("limit")
             default = 4500 if resolution in ("1D", "1W", "1M") else 1500
-            limit = max(1, min(9000, int(limit_raw or default)))
+            # The cap is the widest tail one chart may ask for. A minute rung
+            # spanning the forty sessions the archive holds is some fourteen
+            # thousand bars, so the ceiling has to hold that or the oldest
+            # sessions are silently cut off the left of the chart.
+            limit = max(1, min(15000, int(limit_raw or default)))
         except ValueError:
             self._send_error_json(400, "BAD_LIMIT",
                                   "limit must be a whole number")
@@ -802,7 +806,7 @@ class ChartServer(ThreadingHTTPServer):
             "source": self.source.capabilities().source.as_dict(),
             "resolutions": list(self.source.capabilities().resolutions),
             "timeframes": ladder.all_specs(),
-            "indices": ["KSE100", "KMIALLSHR"],
+            "indices": ["KSE100"],
             "tape": tape,
             "recorder": self.recorder_health(),
             "ingest": self.ingestor.health(),

@@ -42,11 +42,10 @@ src/
   chart/viewport.ts   pure pan, zoom, fit and follow rules
   chart/scale.ts      nice ticks and linear scales
   chart/format.ts     Karachi time and price formatting
-  chart/render.ts     the canvas renderer: candles, volume, gaps, panes
   chart/timeframes.ts the twelve labels and their nominal widths
   indicators/         formula language, maths, registry and computation
   components/         ChartCanvas, Toolbar, Watchlist, IndicatorsPanel,
-                      StatusBar, NotesPanel
+                      InstrumentHeader, StatusBar
   hooks/useChartFeed.ts   series, stream, status and metadata for one symbol
   hooks/useIndicators.ts  indicator instances, edited and persisted locally
   examples/CustomChart.tsx  a runnable chart with custom indicators
@@ -74,11 +73,11 @@ pretending a dropped connection is still live.
 
 ## Rendering
 
-`drawChart` is one function and one frame. It computes a price range over the
-visible window, draws grid and axis labels from the tick maths, shades the
-measured gaps with their minute count, draws candles, volume and indicator
-panes, marks the last price, and draws a crosshair with an OHLCV readout when
-the pointer is inside the plot.
+The pixels are TradingView's `lightweight-charts` engine, bound in `ChartCanvas`.
+It draws the candles, the price scale, the grid and the crosshair, and it owns
+pan and zoom; the component feeds it bars and indicator series as UTC seconds
+and labels every tick on the exchange's own clock (`Asia/Karachi`), so the
+chart reads the same in any viewer's zone.
 
 When the visible window holds more bars than the plot has room for candles,
 the series is folded into buckets first: `open` from the first bar of the
@@ -98,9 +97,11 @@ market and never moves one the reader panned away from.
 results are cached per bar version, so a pointer move does not recompute a
 moving average. The server owns the twelve resolutions (`1s` through `1M`,
 including `10s`, `10m` and `4h`); the toolbar only presents the ones the
-running service says it serves. The two index buttons, `KSE100` and
-`KMIALLSHR`, draw the session's computed breadth proxies and label them as
-such, never as official exchange index levels.
+running service says it serves. The `KSE100` button draws the exchange's own
+published level when the recorder banked an index frame, and a clearly labelled
+breadth proxy otherwise. `KMIALLSHR` is the universe, not a chart: its member
+scrips are the individual charts, each with its own session buying, selling,
+unclear and total shares.
 
 Below 900px the layout becomes one scrolling column with the chart first, then
 the watchlist and the indicator panel. Each panel has its own fixed height, so
@@ -139,8 +140,8 @@ running on the same origin.
 * no offline caching of series, so a reload refetches history;
 * no drawing tools (trendlines, annotations) beyond indicator lines;
 * the computed index proxies are session breadth, not official PSX levels;
-* the canvas renderer is verified by looking at it and through its pure
-  viewport/series tests, not with pixel snapshots.
+* the chart engine is TradingView's `lightweight-charts`, verified through the
+  pure viewport/series tests rather than pixel snapshots.
 
 ## Types and tooling
 

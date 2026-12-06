@@ -162,7 +162,7 @@ export function Screener(props: ScreenerProps) {
             setDescending(key !== "symbol");
           }
         }}
-        title={`sort by ${label}`}
+        title={`Sort by ${label}`}
       >
         {label}
         {sort === key ? <span aria-hidden="true">
@@ -173,19 +173,19 @@ export function Screener(props: ScreenerProps) {
   );
 
   return (
-    <section className="screener" aria-label="stock screener">
+    <section className="screener" aria-label="Stock screener">
       <header className="screener__head">
         <h2 className="screener__title">Screener</h2>
         <span className="screener__facts">
           {loading
-            ? "reading the catalogue…"
-            : `${traded} traded · ${advancing} up · ${declining} down`}
+            ? "Reading the catalogue…"
+            : `${traded} Traded · ${advancing} Up · ${declining} Down`}
         </span>
         <input
           type="search"
           className="screener__search"
-          placeholder="filter symbols"
-          aria-label="filter symbols"
+          placeholder="Filter symbols"
+          aria-label="Filter symbols"
           value={query}
           onChange={(event) => setQuery(event.target.value)}
         />
@@ -195,11 +195,11 @@ export function Screener(props: ScreenerProps) {
             checked={tradedOnly}
             onChange={(event) => setTradedOnly(event.target.checked)}
           />
-          traded only
+          Traded only
         </label>
         <span className="screener__count">{shown.length} rows</span>
         <button type="button" className="screener__close" onClick={onClose}>
-          close
+          Close
         </button>
       </header>
 
@@ -226,8 +226,8 @@ export function Screener(props: ScreenerProps) {
               <tr>
                 <td colSpan={10} className="screener__quiet">
                   {loading
-                    ? "waiting for the catalogue…"
-                    : "no symbol matches this filter in this session."}
+                    ? "Waiting for the catalogue…"
+                    : "No symbol matches this filter in this session."}
                 </td>
               </tr>
             ) : shown.map((item) => {
@@ -250,7 +250,7 @@ export function Screener(props: ScreenerProps) {
                     <button
                       type="button"
                       className="screener__open"
-                      title={`open ${row.symbol} on the chart`}
+                      title={`Open ${row.symbol} on the chart`}
                       onClick={(event) => {
                         event.stopPropagation();
                         onSymbol(row.symbol);
@@ -259,12 +259,12 @@ export function Screener(props: ScreenerProps) {
                       {row.symbol}
                     </button>
                     {row.index === true
-                      ? <span className="row__badge">index</span>
+                      ? <span className="row__badge">Index</span>
                       : null}
                   </th>
                   <td className="screener__cell screener__cell--num">
                     {close === null
-                      ? <span className="wrow__absent">no price</span>
+                      ? <span className="wrow__absent">No price</span>
                       : formatPrice(close)}
                   </td>
                   <td className={`screener__cell screener__cell--num${tone}`}>
@@ -297,7 +297,7 @@ export function Screener(props: ScreenerProps) {
                   </td>
                   <td className="screener__cell screener__cell--num">
                     {(row.bars ?? 0) === 0
-                      ? <span className="wrow__absent">no bars</span>
+                      ? <span className="wrow__absent">No bars</span>
                       : row.bars}
                   </td>
                   <td className="screener__cell screener__cell--num screener__cell--range">
@@ -314,8 +314,8 @@ export function Screener(props: ScreenerProps) {
 
       <footer className="screener__foot">
         {day.length > 0
-          ? `facts are the stored session ${day}`
-          : "facts are this live session"}{" "}
+          ? `Facts are the stored session ${day}`
+          : "Facts are this live session"}{" "}
         · change is measured against the session's own open · click a row to
         chart it
       </footer>

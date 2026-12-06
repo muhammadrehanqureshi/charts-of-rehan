@@ -1,0 +1,595 @@
+"""Historical intraday bars for every scrip, from the chart datafeed.
+
+The venue's own portal keeps only its most recent session's prints, so the
+recorder is the only way this project used to acquire intraday history, and a
+morning the recorder was off was a session lost for good. The chart datafeed
+behind ``scstrade.com`` -- free, unauthenticated, read only -- keeps years of
+minute bars for every PSX scrip, and is what this module banks into the
+project's own durable archive:
+
+    GET https://chart.scstrade.com/history
+        ?symbol=OGDC&resolution=1&from=<epoch>&to=<epoch>
+    {"t":[...], "o":[...], "h":[...], "l":[...], "c":[...], "v":[...],
+     "s":"ok"}
+
+Measured 2026-11-28: OGDC's last ten sessions are 2,818 one-minute bars, which
+is every minute of every session including the pre-open auction. Prices are
+the venue's as-traded prices with the venue's own traded volume; no split or
+bonus adjustment is applied here, and the archive's manifest says so.
+
+Two rules are kept exactly as the rest of the service keeps them:
+
+* **The session law decides the grid.** A bar is stored only in a minute the
+  Karachi session law expects. The feed also carries the post-close prints,
+  which are not part of a trading band and are therefore dropped rather than
+  folded into the last candle. The pre-open auction is the day's open, so its
+  prices and volume join the session's first minute instead of being lost.
+* **A day is written whole, once.** Every scrip is fetched first and staged on
+  disk; each session is then written through the archive's own writer with
+  every symbol it holds, so the manifest's hashes describe the day that is on
+  disk and a symbol can never be dropped by a partially fetched pass.
+
+Usage::
+
+    python -m charts.scstrade import --days 20
+    python -m charts.scstrade import --days 60 --symbols PRL OGDC
+    python -m charts.scstrade show PRL
+
+The archive is local runtime data and is never committed.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import shutil
+import sys
+import threading
+import time
+from datetime import date, datetime, timedelta
+from pathlib import Path
+from types import SimpleNamespace
+
+ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from charts.archive import DEFAULT_ARCHIVE_DIR, SessionArchive  # noqa: E402
+from charts.contract import Bar  # noqa: E402
+from charts.eod import decade_start  # noqa: E402
+from charts import fetch  # noqa: E402
+from charts.resolutions import expected_minutes_for  # noqa: E402
+from src.data import sessions as law  # noqa: E402
+
+BASE_URL = "https://chart.scstrade.com"
+HISTORY_PATH = "/history"
+CHART_PAGE = "https://www.scstrade.com/TechnicalAnalysis/TA_RealTimeCharting.aspx"
+USER_AGENT = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+              "(KHTML, like Gecko) Chrome/139.0 Safari/537.36")
+
+#: The archive's grain. The feed also offers 5, 15, 30, 60 and 240 minutes,
+#: but every one of those is a fold of the minute bars the service already
+#: folds itself, so only the base grain is ever fetched.
+RESOLUTION = 1
+
+#: Half a request a second: a whole universe pass is paced rather than fired.
+PACING_SECONDS = 0.35
+TIMEOUT_SECONDS = 45.0
+RETRIES = 3
+BACKOFF_SECONDS = (1.0, 2.0, 4.0)
+
+SOURCE = ("the SCS Trade chart datafeed (chart.scstrade.com/history), the "
+          "venue's own traded prices and volume, one-minute grain")
+
+_SESSION = None
+_LOCK = threading.Lock()
+
+
+def _http() -> fetch.Session:
+    """One standard-library reader for the process, in the page's own shape."""
+    global _SESSION
+    with _LOCK:
+        if _SESSION is None:
+            _SESSION = fetch.Session(headers={
+                "User-Agent": USER_AGENT,
+                "Accept": "application/json,text/plain,*/*",
+                "Accept-Language": "en-US,en;q=0.9",
+                "Referer": CHART_PAGE,
+            })
+        return _SESSION
+
+
+def _get(symbol: str, start: int, end: int,
+         resolution: int = RESOLUTION) -> dict:
+    """One window's payload, retried on transport, 429 and 5xx."""
+    http = _http()
+    url = BASE_URL + HISTORY_PATH
+    last = ""
+    for attempt in range(RETRIES):
+        try:
+            answer = http.get(url, params={
+                "symbol": symbol, "resolution": str(resolution),
+                "from": int(start), "to": int(end),
+            }, timeout=TIMEOUT_SECONDS)
+        except fetch.Transport as exc:
+            last = f"{type(exc).__name__}: {exc}"
+        else:
+            if answer.status_code == 200:
+                try:
+                    payload = answer.json()
+                except ValueError:
+                    raise ValueError(
+                        f"{symbol}: the feed answered no JSON") from None
+                if not isinstance(payload, dict):
+                    raise ValueError(f"{symbol}: the answer is not an object")
+                return payload
+            if answer.status_code == 429 or 500 <= answer.status_code < 600:
+                last = f"HTTP {answer.status_code}"
+            else:
+                raise ValueError(
+                    f"{symbol}: the feed answered HTTP {answer.status_code}")
+        if attempt + 1 < RETRIES:
+            time.sleep(BACKOFF_SECONDS[min(attempt, len(BACKOFF_SECONDS) - 1)])
+    raise ValueError(f"{symbol}: the feed failed after {RETRIES} attempts "
+                     f"({last})")
+
+
+def _arrays(payload: dict, symbol: str) -> list[tuple]:
+    """The payload's parallel arrays as rows, refused when malformed."""
+    if str(payload.get("s") or "") == "no_data":
+        return []
+    if str(payload.get("s") or "") != "ok":
+        raise ValueError(f"{symbol}: the feed said {payload.get('s')!r}")
+    try:
+        rows = list(zip(payload["t"], payload["o"], payload["h"],
+                        payload["l"], payload["c"], payload["v"]))
+    except (KeyError, TypeError) as exc:
+        raise ValueError(f"{symbol}: malformed arrays ({exc})") from exc
+    return rows
+
+
+def fetch_minutes(symbol: str, first: date, last: date) -> list[tuple]:
+    """Every one-minute row the feed holds for a symbol in a day window."""
+    start = int(datetime(first.year, first.month, first.day,
+                         tzinfo=law.KARACHI).timestamp())
+    end = int(datetime(last.year, last.month, last.day, 23, 59, 59,
+                       tzinfo=law.KARACHI).timestamp())
+    if end <= start:
+        return []
+    return _fetch_window(symbol, start, end)
+
+
+#: A window longer than this that does not reach its own end is split in
+#: half; the feed answers a long request completely at the start and short at
+#: the end, and guessing its cap is worse than bisecting it.
+MIN_SPLIT_SPAN_DAYS = 15
+SPLIT_DEPTH = 4
+
+
+def _fetch_window(symbol: str, start: int, end: int,
+                  depth: int = 0,
+                  resolution: int = RESOLUTION) -> list[tuple]:
+    """One window, split until the answer reaches both of its edges."""
+    rows = _arrays(_get(symbol, start, end, resolution), symbol)
+    time.sleep(PACING_SECONDS)
+    if len(rows) < 2:
+        return rows
+    span = end - start
+    tolerance = min(10 * 86400, max(86400, span // 8))
+    reached_start = int(rows[0][0]) <= start + tolerance
+    reached_end = int(rows[-1][0]) >= end - tolerance
+    if (reached_start and reached_end) or depth >= SPLIT_DEPTH \
+            or span <= MIN_SPLIT_SPAN_DAYS * 86400:
+        return rows
+    middle = start + span // 2
+    left = _fetch_window(symbol, start, middle, depth + 1, resolution)
+    right = _fetch_window(symbol, middle, end, depth + 1, resolution)
+    merged: dict[int, tuple] = {}
+    for row in [*left, *right]:
+        merged[int(row[0])] = row
+    return [merged[stamp] for stamp in sorted(merged)]
+
+
+def session_bars(rows: list[tuple], day: date) -> list[Bar]:
+    """One session's minute bars, on the session law's own grid.
+
+    A row outside every trading band is the post-close print series, which no
+    candle in this service ever carries, so it is dropped. A row before the
+    first band is the opening auction: its open, its extremes and its volume
+    join the session's first minute, because that price is the day's open and
+    a chart that starts at the first continuous print would be wrong.
+    """
+    expected = expected_minutes_for(day)
+    if not expected:
+        return []
+    grid = set(expected)
+    opened = expected[0]
+    slots: dict[datetime, dict] = {}
+    for stamp, open_, high, low, close, volume in rows:
+        moment = datetime.fromtimestamp(int(stamp), law.KARACHI)
+        if moment.date() != day:
+            continue
+        slot = moment if moment in grid else None
+        if slot is None:
+            if moment < opened:
+                slot = opened
+            else:
+                continue
+        price_open = float(open_)
+        price_high = float(high)
+        price_low = float(low)
+        price_close = float(close)
+        traded = float(volume or 0)
+        if price_open <= 0 or price_close <= 0:
+            continue
+        row = slots.get(slot)
+        if row is None:
+            slots[slot] = {"o": price_open, "h": price_high, "l": price_low,
+                           "c": price_close, "v": traded}
+            continue
+        row["h"] = max(row["h"], price_high)
+        row["l"] = min(row["l"], price_low)
+        row["c"] = price_close
+        row["v"] += traded
+    return [Bar.build(t=slot, o=row["o"], h=row["h"], l=row["l"],
+                      c=row["c"], v=row["v"])
+            for slot, row in sorted(slots.items())]
+
+
+# --------------------------------------------------------------- deep history
+
+#: Which native feed resolution feeds each coarse rung, and how many years of
+#: it to bank. Minute history for years is not what this store is for; the
+#: minute archive owns the recent sessions and the two are joined by date.
+DEEP_FEED: dict[str, tuple[int, int]] = {
+    # Ordered by what each rung buys: five years of hourly bars for every
+    # scrip costs the fewest requests and answers the longest chart, so it is
+    # banked first. The finer rungs are bounded by the payload they can draw.
+    "1h": (60, 5),
+    "15m": (15, 1),
+    "5m": (5, 0.25),
+}
+
+#: The first bar the feed holds, measured when the reader was written. Asking
+#: for earlier years would report coverage against days it never had.
+FIRST_BAR_DATE = date(2021, 11, 15)
+
+
+def _fold_native(rows: list[tuple], resolution: str) -> list[Bar]:
+    """Native feed bars, re-bucketed onto the service's own session grid.
+
+    The feed's buckets sit on the clock (09:35, 09:40) and the service's sit
+    on the session band (09:32, 09:37), so a native bar is placed in the band
+    aligned bucket that contains it. A bar before the first band is the
+    opening auction and joins the session's first bucket, exactly as the
+    minute importer places it.
+    """
+    from charts.resolutions import bucket_start, expected_bucket_starts
+
+    slots: dict[datetime, dict] = {}
+    openings: dict[date, list[datetime]] = {}
+    for stamp, open_, high, low, close, volume in rows:
+        moment = datetime.fromtimestamp(int(stamp), law.KARACHI)
+        day = moment.date()
+        slot = bucket_start(moment, resolution)
+        if slot is None:
+            if day not in openings:
+                openings[day] = expected_bucket_starts(day, resolution)
+            buckets = openings[day]
+            if buckets and moment < buckets[0]:
+                slot = buckets[0]
+            else:
+                continue
+        price_open = float(open_)
+        price_high = float(high)
+        price_low = float(low)
+        price_close = float(close)
+        traded = float(volume or 0)
+        if price_open <= 0 or price_close <= 0:
+            continue
+        row = slots.get(slot)
+        if row is None:
+            slots[slot] = {"o": price_open, "h": price_high, "l": price_low,
+                           "c": price_close, "v": traded}
+            continue
+        row["h"] = max(row["h"], price_high)
+        row["l"] = min(row["l"], price_low)
+        row["c"] = price_close
+        row["v"] += traded
+    return [Bar.build(t=slot, o=row["o"], h=row["h"], l=row["l"],
+                      c=row["c"], v=row["v"])
+            for slot, row in sorted(slots.items())]
+
+
+def import_deep(symbols: list[str] | None = None, *, before: date | None = None,
+                deep_dir: Path | str | None = None, today: date | None = None,
+                feed: dict[str, tuple[int, int]] | None = None,
+                progress=None) -> dict:
+    """Bank years of coarse bars per scrip, behind the minute archive.
+
+    ``before`` is the archive's own first session: nothing at or after it is
+    stored, so the deep series and the archived sessions join without ever
+    overlapping a day. A scrip whose series cannot be read keeps whatever it
+    already has, and a failed rung is named rather than silently skipped.
+    """
+    from charts.deep_history import DeepHistory
+
+    wanted = [item.strip().upper() for item in
+              (symbols if symbols is not None else universe())
+              if item and item.strip()]
+    if not wanted:
+        raise ValueError("no symbol list to import: the KMIALL catalogue "
+                         "could not be read")
+    end_day = today or law.now_karachi().date()
+    cut = before.isoformat() if before is not None else ""
+    store = DeepHistory(deep_dir)
+    written: dict[str, int] = {}
+    empty: dict[str, int] = {}
+    for rung, (native, years) in (feed or DEEP_FEED).items():
+        # Never behind the ten-year rule the whole system obeys, even when a
+        # rung's own asking window is longer than that.
+        first = max(FIRST_BAR_DATE, decade_start(end_day),
+                    end_day - timedelta(days=365 * years))
+        start = int(datetime(first.year, first.month, first.day,
+                             tzinfo=law.KARACHI).timestamp())
+        stop = int(datetime(end_day.year, end_day.month, end_day.day, 23, 59,
+                            tzinfo=law.KARACHI).timestamp())
+        kept = 0
+        missed = 0
+        for index, symbol in enumerate(wanted, 1):
+            try:
+                rows = _fetch_window(symbol, start, stop, resolution=native)
+            except Exception as exc:  # noqa: BLE001 - one scrip is not the pass
+                missed += 1
+                if progress:
+                    progress(f"{rung} {symbol}: {type(exc).__name__}: {exc}")
+                continue
+            bars = _fold_native(rows, rung)
+            if cut:
+                bars = [bar for bar in bars if bar.t[:10] < cut]
+            if not bars:
+                missed += 1
+                continue
+            try:
+                store.write(rung, symbol, bars)
+            except OSError as exc:
+                missed += 1
+                if progress:
+                    progress(f"{rung} {symbol}: {type(exc).__name__}: {exc}")
+                continue
+            kept += 1
+            if progress and index % 25 == 0:
+                progress(f"{rung}: {index}/{len(wanted)} scrips read, "
+                         f"{kept} stored")
+        written[rung] = kept
+        empty[rung] = missed
+        if progress:
+            progress(f"{rung}: banked {kept} scrip(s), {missed} with nothing "
+                     f"from {first.isoformat()} to "
+                     f"{(before or end_day).isoformat()}")
+    return {"written": written, "empty": empty,
+            "cut": (before or end_day).isoformat()}
+
+
+def universe() -> list[str]:
+    """The KMIALL scrips, from the project's own catalogue."""
+    from charts.psx_intraday import _universe
+
+    return _universe()
+
+
+def _stage(root: Path, symbol: str, day: date, bars: list[Bar]) -> None:
+    folder = root / symbol
+    folder.mkdir(parents=True, exist_ok=True)
+    lines = [json.dumps({"t": bar.t, "o": bar.o, "h": bar.h, "l": bar.l,
+                         "c": bar.c, "v": bar.v}, separators=(",", ":"))
+             for bar in bars]
+    (folder / f"{day.isoformat()}.jsonl").write_text(
+        "\n".join(lines) + "\n", encoding="utf-8")
+
+
+def _assemble(day: date, stage: Path, archive: SessionArchive) -> dict:
+    """Write one staged session through the archive's own writer, whole."""
+    rows: dict[str, list] = {}
+    stamps: list[datetime] = []
+    for path in sorted(stage.glob(f"*/{day.isoformat()}.jsonl")):
+        symbol = path.parent.name
+        bars: list[Bar] = []
+        for line in path.read_text(encoding="utf-8").splitlines():
+            text = line.strip()
+            if not text:
+                continue
+            row = json.loads(text)
+            bars.append(Bar.build(t=row["t"], o=row["o"], h=row["h"],
+                                  l=row["l"], c=row["c"], v=row.get("v", 0)))
+        if not bars:
+            continue
+        rows[symbol] = [
+            SimpleNamespace(
+                timestamp=datetime.fromisoformat(bar.t),
+                open=bar.o, high=bar.h, low=bar.l, close=bar.c,
+                volume=bar.v, prints=0, carried=False)
+            for bar in bars
+        ]
+        stamps.append(datetime.fromisoformat(bars[0].t))
+    if not rows:
+        return {"day": day.isoformat(), "symbols": 0, "bars": 0}
+    tape = SimpleNamespace(
+        day=day,
+        bars=rows,
+        source=SOURCE,
+        capture=None,
+        volume_available=True,
+        notes=[
+            f"imported from the chart datafeed's own one-minute series: "
+            f"{len(rows)} scrip(s), every minute the exchange's session law "
+            f"expects, the pre-open auction folded into the first minute and "
+            f"the post-close prints dropped",
+            "prices are as traded; no split or bonus adjustment is applied",
+        ],
+        first_observation=min(stamps),
+        as_dict=lambda: {"day": day.isoformat(), "source": SOURCE,
+                         "symbols": len(rows)},
+    )
+    summary = archive.write(
+        tape, capture=None, force=True,
+        built_at=datetime.now(law.KARACHI).isoformat(timespec="seconds"))
+    return {"day": day.isoformat(), "symbols": len(rows),
+            "bars": summary.bars}
+
+
+def import_history(symbols: list[str] | None = None, *, days: int = 20,
+                   archive_dir: Path | str | None = None,
+                   stage_dir: Path | str | None = None,
+                   today: date | None = None,
+                   progress=None) -> dict:
+    """Bank the newest finished sessions' minute bars into the archive.
+
+    ``days`` counts sessions back from the newest finished one, not calendar
+    days: a weekend is not a session and must not shrink the history. Every
+    symbol is fetched once for the whole window and staged, then each session
+    is written whole.
+    """
+    wanted = [item.strip().upper() for item in
+              (symbols if symbols is not None else universe())
+              if item and item.strip()]
+    if not wanted:
+        raise ValueError("no symbol list to import: the KMIALL catalogue "
+                         "could not be read")
+    now = law.now_karachi()
+    newest = today or now.date()
+    # Only finished sessions: a day still trading would be stored as a
+    # half-session that the archive is then never allowed to correct.
+    if newest == now.date() and law.session_bands(newest):
+        newest -= timedelta(days=1)
+    sessions: list[date] = []
+    cursor = newest
+    while len(sessions) < max(1, days):
+        if law.session_bands(cursor) and cursor < now.date():
+            sessions.append(cursor)
+        cursor -= timedelta(days=1)
+        if (newest - cursor).days > days * 4 + 30:
+            break
+    # The archive is part of the same ten-year window: a day older than the
+    # anniversary is never banked, so it can never be served either.
+    floor = decade_start(newest)
+    sessions = [day for day in sessions if day >= floor]
+    if not sessions:
+        raise ValueError("no finished session to import")
+    sessions.sort()
+    first, last = sessions[0], sessions[-1]
+
+    stage = Path(stage_dir or (ROOT / "data" / "import_stage"))
+    if stage.exists():
+        shutil.rmtree(stage)
+    stage.mkdir(parents=True, exist_ok=True)
+    empty: list[str] = []
+    failed: list[str] = []
+    try:
+        for index, symbol in enumerate(wanted, 1):
+            try:
+                rows = fetch_minutes(symbol, first, last)
+            except Exception as exc:  # noqa: BLE001 - one scrip is not the pass
+                failed.append(symbol)
+                if progress:
+                    progress(f"{symbol}: {type(exc).__name__}: {exc}")
+                continue
+            stored = 0
+            for day in sessions:
+                bars = session_bars(rows, day)
+                if bars:
+                    _stage(stage, symbol, day, bars)
+                    stored += len(bars)
+            if not stored:
+                empty.append(symbol)
+            if progress and (index % 25 == 0 or index == len(wanted)):
+                progress(f"{index}/{len(wanted)} scrips fetched")
+        archive = SessionArchive(archive_dir or DEFAULT_ARCHIVE_DIR)
+        written: list[dict] = []
+        for day in sessions:
+            result = _assemble(day, stage, archive)
+            if result["symbols"]:
+                written.append(result)
+                if progress:
+                    progress(f"wrote {result['day']}: {result['symbols']} "
+                             f"scrip(s), {result['bars']} bar(s)")
+    finally:
+        shutil.rmtree(stage, ignore_errors=True)
+    return {
+        "sessions": [day.isoformat() for day in sessions],
+        "written": written,
+        "symbols_asked": len(wanted),
+        "empty": len(empty),
+        "failed": failed,
+    }
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(
+        prog="python -m charts.scstrade",
+        description="historical one-minute bars from the chart datafeed, "
+                    "banked into the durable archive")
+    commands = parser.add_subparsers(dest="command", required=True)
+    take = commands.add_parser("import", help="bank the newest sessions")
+    take.add_argument("--days", type=int, default=20,
+                      help="sessions to bank, counting back (default: 20)")
+    take.add_argument("--symbols", nargs="*", default=None,
+                      help="scrips to import (default: the KMIALL universe)")
+    take.add_argument("--archive-dir", type=Path, default=None)
+    show = commands.add_parser("show", help="one scrip's staged minutes")
+    show.add_argument("symbol")
+    show.add_argument("--days", type=int, default=1)
+    deep = commands.add_parser("deep", help="bank years of coarse history")
+    deep.add_argument("--symbols", nargs="*", default=None)
+    deep.add_argument("--before", type=date.fromisoformat, default=None,
+                      help="bank sessions older than this day (default: the "
+                           "minute archive's own oldest session)")
+    deep.add_argument("--deep-dir", type=Path, default=None)
+    args = parser.parse_args(argv)
+
+    if args.command == "show":
+        now = law.now_karachi().date()
+        first = now - timedelta(days=max(1, args.days))
+        rows = fetch_minutes(args.symbol, first, now)
+        for day in sorted({datetime.fromtimestamp(int(row[0]),
+                                                 law.KARACHI).date()
+                           for row in rows}):
+            bars = session_bars(rows, day)
+            if bars:
+                print(f"{day} {len(bars)} minute(s) "
+                      f"{bars[0].t[11:16]}..{bars[-1].t[11:16]}")
+        return 0
+
+    if args.command == "deep":
+        before = args.before
+        if before is None:
+            from charts.archive import DEFAULT_ARCHIVE_DIR, SessionArchive
+
+            archived = sorted(SessionArchive(DEFAULT_ARCHIVE_DIR).days())
+            before = date.fromisoformat(archived[0]) if archived else None
+        try:
+            summary = import_deep(args.symbols, before=before,
+                                  deep_dir=args.deep_dir,
+                                  progress=lambda line: print(line, flush=True))
+        except (OSError, ValueError) as exc:
+            print(f"deep import refused: {exc}", file=sys.stderr)
+            return 1
+        print(f"deep history banked {summary['written']} behind "
+              f"{summary['cut']}")
+        return 0
+
+    try:
+        summary = import_history(args.symbols, days=args.days,
+                                 archive_dir=args.archive_dir,
+                                 progress=lambda line: print(line, flush=True))
+    except (OSError, ValueError) as exc:
+        print(f"import refused: {exc}", file=sys.stderr)
+        return 1
+    print(f"imported {len(summary['written'])} session(s) of "
+          f"{summary['symbols_asked']} scrip(s); "
+          f"{summary['empty']} held no bar, {len(summary['failed'])} failed")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

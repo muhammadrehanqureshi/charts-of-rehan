@@ -946,7 +946,6 @@ button:disabled {
   font-size: 9px;
   font-weight: 400;
   letter-spacing: 0.05em;
-  text-transform: uppercase;
 }
 
 /* ------------------------------------------------------------ detail card */
@@ -1016,7 +1015,6 @@ button:disabled {
 .detail__stats dt {
   color: var(--muted);
   font-size: 10px;
-  text-transform: uppercase;
   letter-spacing: 0.04em;
 }
 
@@ -1055,7 +1053,6 @@ button:disabled {
 .detail__book dt {
   color: var(--muted);
   font-size: 10px;
-  text-transform: uppercase;
   letter-spacing: 0.04em;
 }
 
@@ -1068,6 +1065,32 @@ button:disabled {
 .detail__book dd.detail__buy,
 .detail__book dd.detail__sell {
   font-variant-numeric: tabular-nums;
+}
+
+/* The book's tape: the last twelve transactions, read top-down as they
+ * crossed. It keeps the day table's column plate - time on the left, numbers
+ * right-aligned and tabular - so the two never fight over a digit's width. */
+.detail__recentwrap {
+  margin: 10px 0 0;
+  padding-top: 6px;
+  border-top: 1px solid var(--line);
+}
+
+.detail__recenthead {
+  margin: 0;
+  color: var(--text);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+}
+
+.detail__recent th:nth-child(2),
+.detail__recent td:nth-child(2) {
+  width: 14%;
+}
+
+.detail__recent td {
+  font-size: 10.5px;
 }
 
 /* The resting size beside the quote: quieter than the price, and held off it
@@ -1102,7 +1125,6 @@ button:disabled {
   color: var(--text);
   font-size: 10px;
   font-weight: 600;
-  text-transform: uppercase;
   letter-spacing: 0.06em;
 }
 
@@ -1279,7 +1301,6 @@ button:disabled {
   padding-bottom: 2px;
   font-size: 9.5px;
   font-weight: 600;
-  text-transform: uppercase;
   letter-spacing: 0.08em;
   border-bottom: 1px solid var(--hairline);
 }
@@ -1677,27 +1698,6 @@ button:disabled {
   font-variant-numeric: tabular-nums;
 }
 
-.status__row--provenance {
-  color: var(--muted);
-}
-
-.status__key {
-  color: var(--muted);
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  font-size: 10px;
-  margin-right: 2px;
-}
-
-.status__item--stale {
-  color: var(--warn);
-}
-
-/* Flat fill is a fallback, not a live price: keep its count warning-coloured. */
-.status__item--synthetic {
-  color: var(--warn);
-}
-
 /* The Pakistan Standard Time clock on the right, as the terminal has it. */
 .status__item--clock {
   margin-left: auto;
@@ -1710,7 +1710,6 @@ button:disabled {
   border-radius: 999px;
   color: var(--muted);
   font-size: 10.5px;
-  text-transform: uppercase;
   letter-spacing: 0.05em;
 }
 
@@ -1719,23 +1718,9 @@ button:disabled {
   color: var(--up);
 }
 
-.status__state--reconnecting,
 .status__state--closed {
   border-color: var(--warn);
   color: var(--warn);
-}
-
-.status__state--snapshot {
-  border-color: var(--line-strong);
-  color: var(--text);
-}
-
-.status__warning {
-  margin: 0;
-  padding: 4px 6px;
-  border-left: 3px solid var(--warn);
-  background: color-mix(in srgb, var(--warn) 12%, transparent);
-  font-size: 11.5px;
 }
 
 .status__error {
@@ -1774,7 +1759,6 @@ button:disabled {
   font-size: 10.5px;
   font-weight: 600;
   letter-spacing: 0.08em;
-  text-transform: uppercase;
 }
 
 .indicators__select {
@@ -1894,7 +1878,6 @@ button:disabled {
   font-size: 9px;
   font-weight: 500;
   letter-spacing: 0.04em;
-  text-transform: uppercase;
 }
 
 .indicator__icon {
@@ -1921,56 +1904,6 @@ button:disabled {
   border-left: 2px solid var(--down);
   color: var(--down);
   font-size: 10.5px;
-}
-
-/* ------------------------------------------------------------------ notes */
-
-.app__details-toggle {
-  justify-self: start;
-  color: var(--muted);
-  font-size: 11px;
-}
-
-.notes {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
-  gap: 10px;
-  max-height: 32vh;
-  overflow: auto;
-  padding: 8px 10px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  background: var(--panel);
-}
-
-.notes__block h2 {
-  margin: 0 0 3px;
-  font-size: 10.5px;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  color: var(--muted);
-}
-
-.notes__block ul {
-  margin: 0;
-  padding-left: 15px;
-  font-size: 11.5px;
-}
-
-.notes__quiet {
-  margin: 0;
-  color: var(--muted);
-  font-size: 11.5px;
-}
-
-.notes__failures {
-  color: var(--down);
-}
-
-.notes__meta p {
-  margin: 0;
-  color: var(--muted);
-  font-size: 11.5px;
 }
 
 /* --------------------------------------------------- narrow and short screens */
@@ -2128,7 +2061,6 @@ button:disabled {
   font-size: 13px;
   font-weight: 700;
   letter-spacing: 0.06em;
-  text-transform: uppercase;
 }
 
 .screener__facts {
@@ -2204,7 +2136,6 @@ button:disabled {
   font-size: 10.5px;
   font-weight: 600;
   letter-spacing: 0.05em;
-  text-transform: uppercase;
   text-align: left;
   white-space: nowrap;
 }
@@ -2282,4 +2213,4426 @@ button:disabled {
   background: var(--panel);
   color: var(--muted);
   font-size: 10.5px;
+}
+
+/* ------------------------------------------------------------- refinement */
+/* The polish pass. Everything here is CSS only: the same markup, the same
+ * tokens, one more layer of finish - elevation, motion and a single focus
+ * language - so the terminal reads as designed rather than defaulted. */
+
+:root {
+  --radius: 6px;
+  --radius-sm: 4px;
+  --surface: linear-gradient(180deg, #121212 0%, #0a0a0a 100%);
+  --surface-2: linear-gradient(180deg, #171717 0%, #101010 100%);
+  --edge-hi: inset 0 1px 0 rgba(255, 255, 255, 0.04);
+  --elev-1: 0 1px 2px rgba(0, 0, 0, 0.6);
+  --elev-3: 0 18px 44px rgba(0, 0, 0, 0.62), 0 2px 8px rgba(0, 0, 0, 0.5);
+  --ease: cubic-bezier(0.2, 0.7, 0.3, 1);
+}
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: #262626 transparent;
+}
+
+*::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+*::-webkit-scrollbar-thumb {
+  border: 2px solid transparent;
+  border-radius: 999px;
+  background: #262626;
+  background-clip: padding-box;
+}
+
+*::-webkit-scrollbar-thumb:hover {
+  background: #363636;
+  background-clip: padding-box;
+}
+
+::selection {
+  background: rgba(41, 98, 255, 0.4);
+}
+
+button,
+.toolbar__icon,
+.toolbar__menu,
+.toolbar__chip,
+.tv-rail__tool,
+.watchlist__tool,
+.wrow,
+.screener__row,
+.quicksearch__row,
+.indicator {
+  transition:
+    background-color 140ms var(--ease),
+    border-color 140ms var(--ease),
+    color 140ms var(--ease),
+    box-shadow 140ms var(--ease),
+    opacity 140ms var(--ease);
+}
+
+button:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+:where(input[type="text"], input[type="search"], input[type="number"], select, textarea) {
+  background: #0d0d0d;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  padding: 4px 8px;
+}
+
+:where(input, select, textarea):focus {
+  outline: none;
+  border-color: #343a4a;
+  box-shadow: 0 0 0 2px rgba(41, 98, 255, 0.35);
+}
+
+/* toolbar */
+
+.toolbar {
+  background: var(--surface);
+  box-shadow: var(--edge-hi), 0 1px 0 rgba(0, 0, 0, 0.7);
+}
+
+.toolbar__icon:hover:not(:disabled),
+.toolbar__menu:hover,
+.toolbar__chip:hover,
+.toolbar__symbol:hover,
+.toolbar__session select:hover {
+  background: #1a1a1a;
+  color: #fff;
+}
+
+.toolbar__icon--on,
+.toolbar__menu--on {
+  background: rgba(41, 98, 255, 0.16);
+  color: #8fb0ff;
+  box-shadow: inset 0 0 0 1px rgba(41, 98, 255, 0.35);
+}
+
+.toolbar__chip--on {
+  background: var(--surface-2);
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+}
+
+/* drawing rail */
+
+.tv-rail {
+  background: var(--surface);
+}
+
+.tv-rail__tool {
+  border-radius: 6px;
+  color: var(--muted);
+}
+
+.tv-rail__tool:hover:not(:disabled) {
+  background: #1a1a1a;
+  color: var(--text);
+}
+
+.tv-rail__tool--on {
+  background: rgba(41, 98, 255, 0.18);
+  color: #9dbcff;
+  box-shadow: inset 0 0 0 1px rgba(41, 98, 255, 0.4);
+}
+
+/* watchlist and the detail column */
+
+.watchlist__head,
+.screener__head {
+  background: var(--surface);
+  box-shadow: inset 0 -1px 0 var(--line);
+}
+
+.watchlist__title,
+.screener__title {
+  letter-spacing: 0.02em;
+}
+
+.watchlist__table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: #0c0c0c;
+  box-shadow: inset 0 -1px 0 var(--line);
+  letter-spacing: 0.05em;
+  font-weight: 600;
+}
+
+.watchlist__tool {
+  border: 1px solid transparent;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--muted);
+}
+
+.watchlist__tool:hover {
+  border-color: var(--line);
+  background: #1a1a1a;
+  color: var(--text);
+}
+
+.wrow:hover {
+  background: #141414;
+}
+
+.wrow--active {
+  background: linear-gradient(90deg, rgba(41, 98, 255, 0.16), rgba(41, 98, 255, 0.02));
+  box-shadow: inset 2px 0 0 #3f74ff;
+}
+
+.wrow--active:hover {
+  background: linear-gradient(90deg, rgba(41, 98, 255, 0.22), rgba(41, 98, 255, 0.04));
+}
+
+.watchlist__note {
+  letter-spacing: 0.01em;
+}
+
+.detail__symbol {
+  letter-spacing: 0.02em;
+}
+
+.detail__price {
+  font-variant-numeric: tabular-nums;
+}
+
+.detail__rangepoint {
+  box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.65);
+}
+
+.detail__book,
+.detail__stats {
+  border-radius: var(--radius-sm);
+}
+
+/* status bar */
+
+.status {
+  background: var(--surface);
+  letter-spacing: 0.01em;
+}
+
+.status__state {
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.status__state--live {
+  background: rgba(8, 153, 129, 0.16);
+  box-shadow: inset 0 0 0 1px rgba(8, 153, 129, 0.35);
+}
+
+.status__state--closed {
+  background: rgba(217, 180, 91, 0.12);
+}
+
+.status__error {
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+}
+
+/* indicator strip */
+
+.indicators {
+  background: var(--surface);
+}
+
+.indicator:hover {
+  border-color: var(--line-strong);
+  background: #101010;
+}
+
+.indicator__title:hover {
+  color: #8fb0ff;
+}
+
+.indicator__icon:hover:not(:disabled) {
+  background: #1c1c1c;
+}
+
+/* dialogs */
+
+.settings-haze {
+  background: rgba(0, 0, 0, 0.6);
+  backdrop-filter: blur(3px);
+  animation: hazeIn 140ms var(--ease);
+}
+
+.settings-dialog {
+  border: 1px solid #262626;
+  border-radius: 10px;
+  box-shadow: var(--elev-3);
+  overflow: hidden;
+  animation: dialogIn 160ms var(--ease);
+}
+
+.settings-dialog__head {
+  background: var(--surface-2);
+  box-shadow: inset 0 -1px 0 var(--line);
+}
+
+.settings-dialog__close {
+  border-radius: 6px;
+}
+
+.settings-dialog__foot {
+  background: #0b0b0b;
+  box-shadow: inset 0 1px 0 var(--line);
+}
+
+.settings-tab--on {
+  color: #fff;
+  box-shadow: inset 0 -2px 0 #3f74ff;
+}
+
+.settings-dialog__save {
+  border-color: #2f5ce0;
+  background: linear-gradient(180deg, #3f74ff, #2f5ce0);
+  color: #fff;
+  font-weight: 600;
+}
+
+.settings-dialog__save:hover:not(:disabled) {
+  border-color: #4b7bff;
+  background: linear-gradient(180deg, #4b7bff, #3566ee);
+}
+
+.settings-dialog__remove:hover:not(:disabled) {
+  border-color: var(--down);
+  background: rgba(242, 54, 69, 0.14);
+  color: #ff8b95;
+}
+
+.settings-file__button:hover:not(:disabled) {
+  border-color: var(--line-strong);
+  background: #1a1a1a;
+}
+
+/* quick symbol search */
+
+.quicksearch__scrim {
+  background: rgba(0, 0, 0, 0.55);
+  backdrop-filter: blur(2px);
+  animation: hazeIn 120ms var(--ease);
+}
+
+.quicksearch {
+  border: 1px solid #262626;
+  border-radius: 10px;
+  box-shadow: var(--elev-3);
+  animation: dialogIn 150ms var(--ease);
+}
+
+.quicksearch__row:hover,
+.quicksearch__row--cursor {
+  background: rgba(41, 98, 255, 0.16);
+  box-shadow: inset 2px 0 0 #3f74ff;
+}
+
+.quicksearch__input:focus {
+  border-color: rgba(41, 98, 255, 0.5);
+}
+
+/* screener */
+
+.screener {
+  box-shadow: var(--elev-3);
+}
+
+.screener__table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: #0c0c0c;
+  box-shadow: inset 0 -1px 0 var(--line);
+}
+
+.screener__row:hover {
+  background: #141414;
+}
+
+.screener__close:hover {
+  border-color: var(--line-strong);
+  color: var(--text);
+}
+
+/* the chart's own chrome */
+
+.chart__edge {
+  border-radius: var(--radius-sm);
+  box-shadow: var(--elev-1);
+}
+
+.tv-legend {
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.7);
+}
+
+@keyframes hazeIn {
+  from { opacity: 0; }
+}
+
+@keyframes dialogIn {
+  from {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.995);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    transition-duration: 0.001ms !important;
+  }
+}
+
+/* --------------------------------------------------------- 2027 finish */
+/* The last layer, and the only one that touches type.
+ *
+ * The pass above added depth; this one adds a system. One neutral grotesk for
+ * words, tabular figures for every number, and a monospaced cut used only
+ * where a number is the headline - the last price and the exchange clock.
+ * Labels became micro-caps: small, tracked, quiet, so they read as signage
+ * rather than as text competing with the figures beside them. One accent
+ * (the same blue) now colours every selected, focused and highlighted thing,
+ * and nothing else is allowed to glow.
+ *
+ * No sizes that hold layout changed: the watchlist keeps its eight fixed
+ * columns, the panes keep their rows. What changed is the voice. */
+
+:root {
+  --font-ui: "Segoe UI Variable Text", "Segoe UI", Inter, ui-sans-serif,
+    system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+  --font-num: "Cascadia Mono", ui-monospace, "SF Mono", Consolas, monospace;
+  --accent: #3f74ff;
+  --accent-soft: color-mix(in srgb, #3f74ff 14%, transparent);
+  --accent-edge: color-mix(in srgb, #3f74ff 40%, transparent);
+  --ink-2: #a7acb9;
+  --label-ink: #7f8492;
+  --label-track: 0.1em;
+}
+
+body {
+  font-family: var(--font-ui);
+  /* Every figure on the page sits in a fixed-width cell: a ticking price can
+   * never shove its neighbours sideways. */
+  font-variant-numeric: tabular-nums;
+  font-synthesis-weight: none;
+  text-rendering: optimizeLegibility;
+}
+
+/* The one monospaced moment: the instrument's price and the session clock. */
+.detail__price,
+.status__item--clock {
+  font-family: var(--font-num);
+  font-variant-numeric: tabular-nums;
+}
+
+/* micro-caps: every label, one size, one tracking, one ink */
+
+.tape__title,
+.detail__recenthead,
+.detail__bookhead .tape__title {
+  color: var(--ink-2);
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: var(--label-track);
+  text-transform: uppercase;
+}
+
+.watchlist__title {
+  color: var(--ink-2);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.watchlist__th,
+.tape__days th,
+.detail__recent th {
+  color: var(--label-ink);
+  font-weight: 600;
+  letter-spacing: 0.03em;
+}
+
+/* The watchlist's columns are 10-11% of a 336px pane: the only place on the
+ * page where a label has no room for tracking. "Unclear" needed 40px in a 37px
+ * cell at 9.5px/0.05em, so these headers drop a half-pixel of size and keep a
+ * whisper of tracking. Matching the earlier `thead th` selector's specificity
+ * (rather than the class alone) is what makes it win. */
+.watchlist__table thead th {
+  font-size: 9px;
+  letter-spacing: 0.02em;
+}
+
+/* The detail card's own keys: smaller than their figures, never quieter than
+ * legible, and set in caps so a column of names never competes with a column
+ * of numbers. */
+.detail__stats dt,
+.detail__book dt {
+  color: var(--label-ink);
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+/* hairlines that fade at their ends, so a divider reads as an edge and not
+ * as a drawn box */
+
+.toolbar__sep {
+  background: linear-gradient(180deg, transparent, #2b2b2b 30%, #2b2b2b 70%,
+    transparent);
+}
+
+/* A crisp edge between the chart and the reader's pane, in the same ink as
+ * every other structural line. */
+.watchpane {
+  border-left: 1px solid #242424;
+}
+
+/* toolbar */
+
+.toolbar {
+  box-shadow: var(--edge-hi), 0 1px 0 rgba(0, 0, 0, 0.85),
+    0 6px 18px -14px rgba(0, 0, 0, 0.9);
+}
+
+.toolbar__symbol-name {
+  color: #fff;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+}
+
+.toolbar__chip {
+  border-radius: 6px;
+  font-weight: 500;
+}
+
+.toolbar__chip--on {
+  color: #fff;
+  background: var(--accent-soft);
+  box-shadow: inset 0 0 0 1px var(--accent-edge);
+}
+
+.toolbar__menu,
+.toolbar__icon {
+  font-weight: 500;
+}
+
+/* One accent, one meaning: a control is "on" in the same blue wherever it
+ * lives. The old rules tinted the same state three different ways. */
+.toolbar__menu--on,
+.toolbar__icon--on,
+.tv-rail__tool--on,
+.settings-tab--on {
+  color: #a9c0ff;
+}
+
+/* watchlist rows */
+
+.wrow__open {
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  color: var(--ink-2);
+}
+
+.wrow--active .wrow__open {
+  color: #fff;
+}
+
+.wrow:hover th.wrow__cell,
+.wrow:hover td.wrow__cell {
+  background: #151515;
+}
+
+.wrow--active th.wrow__cell,
+.wrow--active td.wrow__cell {
+  background: color-mix(in srgb, var(--accent) 11%, #060606);
+}
+
+.wrow--active:hover th.wrow__cell,
+.wrow--active:hover td.wrow__cell {
+  background: color-mix(in srgb, var(--accent) 15%, #060606);
+}
+
+.wrow--active th.wrow__cell {
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+
+.wrow__tag {
+  border-radius: 3px;
+  background: color-mix(in srgb, #fff 6%, transparent);
+  color: var(--ink-2);
+  font-weight: 600;
+  letter-spacing: 0.09em;
+}
+
+/* the instrument card */
+
+.detail {
+  gap: 6px;
+  padding: 12px 10px 14px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.03);
+}
+
+.detail__who {
+  gap: 8px;
+}
+
+.detail__symbol {
+  color: #fff;
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+
+.detail__market {
+  padding: 1px 7px;
+  border-color: transparent;
+  border-radius: 999px;
+  background: color-mix(in srgb, #fff 6%, transparent);
+  color: var(--label-ink);
+  font-size: 8.5px;
+  font-weight: 600;
+  letter-spacing: 0.11em;
+}
+
+.detail__price {
+  color: #fff;
+  font-size: 21px;
+  font-weight: 600;
+  line-height: 1.15;
+  letter-spacing: -0.01em;
+}
+
+.detail__chg {
+  padding: 1px 5px;
+  border-radius: 4px;
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.detail__chg--up {
+  background: color-mix(in srgb, var(--up) 15%, transparent);
+}
+
+.detail__chg--down {
+  background: color-mix(in srgb, var(--down) 15%, transparent);
+}
+
+/* the day's range, read as a scale rather than a progress bar */
+
+.detail__range {
+  gap: 8px;
+  color: var(--label-ink);
+}
+
+.detail__rangebar {
+  height: 3px;
+  border-radius: 999px;
+  background: linear-gradient(90deg,
+    color-mix(in srgb, var(--down) 45%, transparent) 0%,
+    #232323 42%, #232323 58%,
+    color-mix(in srgb, var(--up) 45%, transparent) 100%);
+}
+
+.detail__rangepoint {
+  top: -3px;
+  width: 2px;
+  height: 9px;
+  border-radius: 1px;
+  background: #fff;
+  box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.7), 0 0 7px rgba(255, 255, 255, 0.35);
+}
+
+/* the card's blocks share one rhythm: a hairline and a breath above each */
+
+.detail__bookwrap,
+.detail__recentwrap,
+.tape {
+  margin-top: 12px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
+
+.detail__bookhead {
+  margin-top: 0;
+}
+
+.detail__book dd {
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.detail__booksize {
+  color: var(--muted);
+  font-size: 9.5px;
+  font-weight: 400;
+}
+
+.tape__count {
+  color: var(--label-ink);
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+
+/* status bar: the chip is the only lit thing on the page */
+
+.status {
+  gap: 3px;
+  padding: 5px 10px;
+  background: linear-gradient(180deg, #0d0d0d, #070707);
+}
+
+.status__row {
+  gap: 14px;
+  font-size: 11px;
+}
+
+.status__state {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 1px 8px;
+  border-color: transparent;
+  background: color-mix(in srgb, #fff 5%, transparent);
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.status__state--live {
+  border-color: color-mix(in srgb, var(--up) 45%, transparent);
+  background: color-mix(in srgb, var(--up) 14%, transparent);
+  box-shadow: 0 0 16px -5px rgba(8, 153, 129, 0.85);
+}
+
+.status__state--live::before {
+  content: "";
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--up);
+  box-shadow: 0 0 6px rgba(8, 153, 129, 0.9);
+}
+
+.status__state--closed {
+  border-color: color-mix(in srgb, var(--warn) 40%, transparent);
+  color: var(--warn);
+}
+
+.status__error {
+  padding: 5px 8px;
+  border-left-width: 2px;
+  border-radius: 4px;
+}
+
+/* studies, panels and dialogs: the same edge language everywhere */
+
+.indicators {
+  padding: 6px 10px;
+}
+
+.indicator {
+  border-radius: 999px;
+  background: #0c0c0c;
+  color: var(--ink-2);
+}
+
+.settings-dialog,
+.quicksearch {
+  border-color: rgba(255, 255, 255, 0.09);
+}
+
+.watchlist__note,
+.detail__quiet {
+  color: var(--muted);
+  font-size: 10px;
+  line-height: 1.5;
+}
+
+/* A pane's scroll never chains to the page behind it. */
+
+.watchlist__body,
+.detail,
+.tape__list,
+.tape__marketscroll {
+  overscroll-behavior: contain;
+}
+
+/* ================================================================== 2027·2
+ * The instrument header, and the layout room it takes.
+ *
+ * The chart column now opens with the instrument's own identity strip: the
+ * scrip, the last price and its move, the session's OHL, prior close and
+ * volume, and where price sits inside the day's range. It reads as one plate
+ * rather than a row of unrelated labels: a single accent wash from the left
+ * edge, micro-caps keys, tabular figures, and one tinted badge for the move.
+ */
+
+.app__main {
+  grid-template-rows: auto minmax(0, 1fr) auto auto auto;
+}
+
+.iq {
+  display: grid;
+  grid-template-columns: minmax(96px, auto) minmax(150px, auto) minmax(0, 1fr);
+  align-items: center;
+  gap: 0 26px;
+  padding: 9px 16px 10px;
+  border-bottom: 1px solid var(--line);
+  background:
+    radial-gradient(120% 180% at 0% 50%, rgba(63, 116, 255, 0.085), transparent 52%),
+    linear-gradient(180deg, #101116, #0b0c10);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.035);
+}
+
+/* who */
+
+.iq__id {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.iq__sym {
+  margin: 0;
+  color: #fff;
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 1.05;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.iq__meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.iq__tag {
+  padding: 1px 5px;
+  border-radius: 3px;
+  border: 1px solid var(--accent-edge);
+  background: var(--accent-soft);
+  color: #a9c0ff;
+  font-size: 8.5px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.iq__mini {
+  color: var(--label-ink);
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.iq__mini--live {
+  color: #19c37d;
+}
+
+/* the price */
+
+.iq__quote {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+}
+
+.iq__price {
+  color: #fff;
+  font-family: var(--font-num);
+  font-size: 26px;
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: -0.015em;
+  font-variant-numeric: tabular-nums;
+}
+
+.iq__chg {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 5px;
+  padding: 2px 7px 3px;
+  border-radius: 4px;
+  font-family: var(--font-num);
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.iq__arrow {
+  font-size: 8px;
+  line-height: 1;
+  transform: translateY(-1px);
+}
+
+.iq__pct {
+  opacity: 0.85;
+}
+
+.iq__chg--up {
+  background: color-mix(in srgb, var(--up) 16%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--up) 30%, transparent);
+  color: #2ee0a8;
+}
+
+.iq__chg--down {
+  background: color-mix(in srgb, var(--down) 16%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--down) 30%, transparent);
+  color: #ff6572;
+}
+
+.iq__chg--flat {
+  background: rgba(255, 255, 255, 0.05);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+  color: var(--muted);
+  font-family: var(--font-ui);
+  font-size: 10px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+/* the session's own facts, in one row of equal cells */
+
+.iq__stats {
+  display: flex;
+  align-items: stretch;
+  justify-content: flex-end;
+  gap: 0;
+  margin: 0;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.iq__stats > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 0 1 auto;
+  min-width: 0;
+  padding: 0 12px;
+  border-left: 1px solid var(--line);
+}
+
+.iq__stats > div:first-child {
+  border-left: 0;
+  padding-left: 0;
+}
+
+.iq__stats dt {
+  color: var(--label-ink);
+  font-size: 8.5px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.iq__stats dd {
+  margin: 0;
+  color: var(--text);
+  font-family: var(--font-num);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* The header folds to two lines before the chart column gets narrow. */
+
+@media (max-width: 1280px) {
+  .iq {
+    grid-template-columns: minmax(88px, auto) minmax(140px, auto) minmax(0, 1fr);
+    gap: 0 18px;
+  }
+}
+
+@media (max-width: 900px) {
+  .app__main {
+    grid-template-rows: auto minmax(280px, 52vh) auto auto auto;
+  }
+
+  .iq {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 8px 14px;
+    padding: 9px 12px 10px;
+  }
+
+  .iq__stats {
+    grid-column: 1 / -1;
+    flex-wrap: wrap;
+    row-gap: 6px;
+  }
+
+  .iq__price {
+    font-size: 22px;
+  }
+}
+
+/* ==================================================== the tape, both sides
+ * The detail plate now states the session's own bookkeeping and then shows
+ * the prints as two columns, buying and selling, each newest first. A side
+ * is a place on the page, not a letter to decode: the buyer's column is
+ * green-edged, the seller's red-edged, and each header carries the shares
+ * those prints add up to.
+ */
+
+.sides {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 11px 12px 12px;
+  border-top: 1px solid var(--line);
+}
+
+.sides__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.sides__count {
+  color: var(--label-ink);
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.sides__grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 8px;
+}
+
+.sides__col {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: #0b0c10;
+  overflow: hidden;
+}
+
+.sides__col--buy {
+  border-color: color-mix(in srgb, var(--up) 30%, transparent);
+}
+
+.sides__col--sell {
+  border-color: color-mix(in srgb, var(--down) 30%, transparent);
+}
+
+.sides__colhead {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px;
+  padding: 4px 8px 5px;
+  border-bottom: 1px solid var(--line);
+}
+
+.sides__label {
+  font-size: 8.5px;
+  font-weight: 700;
+  letter-spacing: 0.11em;
+  text-transform: uppercase;
+}
+
+.sides__shares {
+  font-family: var(--font-num);
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.8;
+}
+
+.sides__col--buy .sides__colhead {
+  background: color-mix(in srgb, var(--up) 12%, transparent);
+  color: #2ee0a8;
+}
+
+.sides__col--sell .sides__colhead {
+  background: color-mix(in srgb, var(--down) 12%, transparent);
+  color: #ff6572;
+}
+
+.sides__list {
+  margin: 0;
+  padding: 2px 0;
+  list-style: none;
+}
+
+.sides__row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: 6px;
+  padding: 2px 8px;
+  font-family: var(--font-num);
+  font-size: 10.5px;
+  line-height: 1.55;
+  font-variant-numeric: tabular-nums;
+}
+
+.sides__row:nth-child(odd) {
+  background: rgba(255, 255, 255, 0.022);
+}
+
+.sides__time {
+  color: var(--label-ink);
+}
+
+.sides__price {
+  color: #e8eaf0;
+  font-weight: 600;
+}
+
+.sides__col--buy .sides__price {
+  color: #35e3ac;
+}
+
+.sides__col--sell .sides__price {
+  color: #ff6f7b;
+}
+
+.sides__size {
+  min-width: 42px;
+  color: var(--muted);
+  text-align: right;
+}
+
+.sides__empty {
+  margin: 0;
+  padding: 12px 8px;
+  color: var(--label-ink);
+  font-size: 10px;
+  letter-spacing: 0.03em;
+  text-align: center;
+}
+
+/* the session's split as one bar, under the buy and sell figures */
+
+.split {
+  display: flex;
+  height: 3px;
+  margin: 2px 0 8px;
+  border-radius: 2px;
+  overflow: hidden;
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.split__buy {
+  background: linear-gradient(90deg,
+    color-mix(in srgb, var(--up) 70%, transparent),
+    var(--up));
+}
+
+.split__sell {
+  background: linear-gradient(90deg,
+    var(--down),
+    color-mix(in srgb, var(--down) 70%, transparent));
+}
+
+/* the order book, as a depth plate: offer on top, bid under it */
+
+.depth {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  overflow: hidden;
+  background: #0b0c10;
+}
+
+.depth__row {
+  display: grid;
+  grid-template-columns: 30px minmax(0, 1fr) auto 44px;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 9px;
+  font-family: var(--font-num);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.depth__row--ask {
+  background: color-mix(in srgb, var(--down) 7%, transparent);
+}
+
+.depth__row--bid {
+  background: color-mix(in srgb, var(--up) 7%, transparent);
+}
+
+.depth__side {
+  color: var(--label-ink);
+  font-family: var(--font-ui);
+  font-size: 8.5px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.depth__price {
+  font-weight: 600;
+}
+
+.depth__row--ask .depth__price {
+  color: #ff6f7b;
+}
+
+.depth__row--bid .depth__price {
+  color: #35e3ac;
+}
+
+.depth__size {
+  color: var(--text);
+  font-size: 11px;
+  text-align: right;
+}
+
+.depth__track {
+  height: 4px;
+  border-radius: 2px;
+  background: rgba(255, 255, 255, 0.07);
+  overflow: hidden;
+}
+
+.depth__fill {
+  display: block;
+  height: 100%;
+  border-radius: 2px;
+}
+
+.depth__row--ask .depth__fill {
+  background: color-mix(in srgb, var(--down) 75%, transparent);
+}
+
+.depth__row--bid .depth__fill {
+  background: color-mix(in srgb, var(--up) 75%, transparent);
+}
+
+.depth__mid {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  padding: 3px 9px;
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+  background: #08090c;
+  color: var(--label-ink);
+  font-size: 8.5px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.depth__spread {
+  font-family: var(--font-num);
+  font-size: 10px;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--ink-2);
+}
+
+/* the detail card's blocks share one rhythm */
+
+.detail__bookwrap {
+  padding: 11px 12px 12px;
+  border-top: 1px solid var(--line);
+}
+
+.detail__bookhead {
+  margin-bottom: 7px;
+}
+
+.tape {
+  padding: 11px 12px 12px;
+  border-top: 1px solid var(--line);
+}
+
+.tape__head {
+  margin-bottom: 7px;
+}
+
+/* ============================================================ 2027 · THREE
+ * The design system, stated once.
+ *
+ * Everything above this line was built a component at a time, so the page
+ * ended up with four background greys, three header heights and two accent
+ * blues. This section replaces that with one set of surfaces, one spacing
+ * rhythm, one type scale and one accent, and then applies it to the shell,
+ * the toolbar, both right-hand panes and the status strip. No element's
+ * markup, size budget or behaviour changes here; only how it reads.
+ */
+
+:root {
+  --s-void: #05060a;
+  --s-pane: #0b0d12;
+  --s-card: #10131a;
+  --s-raise: #161a23;
+  --s-hover: #1a1f2a;
+
+  --t-1: #eef1f7;
+  --t-2: #b3bbcb;
+  --t-3: #7d8698;
+  --t-4: #5b6474;
+
+  --hair: rgba(255, 255, 255, 0.065);
+  --hair-2: rgba(255, 255, 255, 0.11);
+
+  --acc: #4d7cff;
+  --acc-dim: rgba(77, 124, 255, 0.16);
+  --acc-line: rgba(77, 124, 255, 0.45);
+
+  --r-card: 10px;
+  --r-ctl: 7px;
+  --pad: 12px;
+}
+
+html,
+body {
+  background: var(--s-void);
+}
+
+body {
+  color: var(--t-1);
+  background:
+    radial-gradient(1400px 700px at 18% -10%, rgba(77, 124, 255, 0.07), transparent 62%),
+    var(--s-void);
+}
+
+/* one scrollbar, everywhere */
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: #2a3140 transparent;
+}
+
+*::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+*::-webkit-scrollbar-thumb {
+  background: #262d3a;
+  border: 2px solid transparent;
+  background-clip: padding-box;
+  border-radius: 8px;
+}
+
+*::-webkit-scrollbar-thumb:hover {
+  background: #39414f;
+  background-clip: padding-box;
+}
+
+/* ------------------------------------------------------------------- shell */
+
+.app {
+  background: transparent;
+  grid-template-rows: auto auto minmax(0, 1fr);
+}
+
+.app__body {
+  gap: 8px;
+  padding: 8px;
+  background: transparent;
+}
+
+.app--with-watchlist .app__body {
+  grid-template-columns: 44px minmax(0, 1fr) 336px;
+}
+
+.app__main {
+  border: 1px solid var(--hair);
+  border-radius: var(--r-card);
+  background: var(--s-pane);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.5);
+  overflow: hidden;
+}
+
+.chart,
+.app__main .chart {
+  background: var(--s-pane);
+  border: 0;
+  border-radius: 0;
+}
+
+.tv-rail {
+  border: 1px solid var(--hair);
+  border-radius: var(--r-card);
+  background: var(--s-card);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.45);
+}
+
+.tv-rail__tool {
+  width: 30px;
+  height: 30px;
+  border-radius: var(--r-ctl);
+  color: var(--t-3);
+  font-size: 13px;
+}
+
+.tv-rail__tool:hover {
+  background: var(--s-hover);
+  color: var(--t-1);
+}
+
+.tv-rail__tool--on {
+  background: var(--acc-dim);
+  color: #a9c1ff;
+  box-shadow: inset 0 0 0 1px var(--acc-line);
+}
+
+/* ----------------------------------------------------------------- toolbar */
+
+.toolbar {
+  height: 52px;
+  gap: 0;
+  padding: 0 10px;
+  border-bottom: 1px solid var(--hair);
+  background: linear-gradient(180deg, #0d1015, #090b0f);
+  box-shadow: 0 1px 0 rgba(0, 0, 0, 0.7), 0 10px 30px -22px rgba(0, 0, 0, 0.9);
+  align-items: center;
+}
+
+.toolbar__cell {
+  gap: 2px;
+}
+
+.toolbar__sep {
+  margin: 0 10px;
+  width: 1px;
+  align-self: center;
+  height: 22px;
+  background: var(--hair);
+}
+
+.toolbar__brand {
+  height: 32px;
+  padding: 0 8px 0 2px;
+  border-radius: var(--r-ctl);
+}
+
+.toolbar__brand-mark {
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  background: transparent;
+  box-shadow: 0 0 0 1px var(--hair), 0 4px 14px -8px rgba(77, 124, 255, 0.9);
+}
+
+.toolbar__symbol {
+  height: 34px;
+  padding: 0 10px 0 12px;
+  gap: 7px;
+  border: 1px solid var(--hair);
+  border-radius: var(--r-ctl);
+  background: var(--s-card);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
+}
+
+.toolbar__symbol-name {
+  font-size: 13.5px;
+  font-weight: 650;
+  letter-spacing: 0.035em;
+}
+
+.toolbar__symbol-caret {
+  color: var(--t-4);
+  font-size: 9px;
+}
+
+.toolbar__cell--grow {
+  padding: 3px;
+  border: 1px solid var(--hair);
+  border-radius: var(--r-ctl);
+  background: rgba(0, 0, 0, 0.35);
+  gap: 1px;
+}
+
+.toolbar__chip {
+  height: 26px;
+  padding: 0 10px;
+  border-radius: 5px;
+  color: var(--t-3);
+  font-family: var(--font-num);
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+}
+
+.toolbar__chip:hover {
+  background: var(--s-hover);
+  color: var(--t-1);
+}
+
+.toolbar__chip--on {
+  background: linear-gradient(180deg, #2c4a9e, #24397a);
+  color: #fff;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18),
+    0 1px 6px -2px rgba(77, 124, 255, 0.8);
+}
+
+.toolbar__menu {
+  height: 32px;
+  padding: 0 11px;
+  border: 1px solid transparent;
+  border-radius: var(--r-ctl);
+  background: transparent;
+  color: var(--t-3);
+  font-size: 11.5px;
+  font-weight: 550;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.toolbar__menu:hover {
+  border-color: var(--hair);
+  background: var(--s-card);
+  color: var(--t-1);
+}
+
+.toolbar__menu--on {
+  border-color: var(--acc-line);
+  background: var(--acc-dim);
+  color: #c3d3ff;
+}
+
+.toolbar__session select {
+  height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--hair);
+  border-radius: var(--r-ctl);
+  background: var(--s-card);
+  color: var(--t-2);
+  font-size: 11.5px;
+}
+
+.toolbar__icon {
+  width: 32px;
+  height: 32px;
+  min-width: 32px;
+  padding: 0;
+  border: 1px solid var(--hair);
+  border-radius: var(--r-ctl);
+  background: var(--s-card);
+  color: var(--t-3);
+  font-size: 14px;
+}
+
+.toolbar__icon:hover:not(:disabled) {
+  border-color: var(--hair-2);
+  background: var(--s-hover);
+  color: var(--t-1);
+}
+
+/* ------------------------------------------------------------- right panes */
+
+.watchpane {
+  gap: 8px;
+  padding: 0;
+  border-left: 0;
+  background: transparent;
+  grid-template-rows: minmax(150px, 0.72fr) minmax(0, 1fr);
+}
+
+.watchlist,
+.detail {
+  border: 1px solid var(--hair);
+  border-radius: var(--r-card);
+  background: var(--s-card);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.45);
+  overflow: hidden;
+}
+
+.detail {
+  overflow-y: auto;
+}
+
+.watchlist__head {
+  height: 40px;
+  padding: 0 8px 0 var(--pad);
+  border-bottom: 1px solid var(--hair);
+  background: linear-gradient(180deg, #12161d, #0e1117);
+}
+
+.watchlist__title {
+  color: var(--t-1);
+  font-size: 10px;
+  font-weight: 750;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.watchlist__tool {
+  width: 24px;
+  height: 24px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--t-3);
+  font-size: 12px;
+}
+
+.watchlist__tool:hover {
+  border-color: var(--hair);
+  background: var(--s-hover);
+  color: var(--t-1);
+}
+
+.watchlist__table thead th {
+  height: 26px;
+  padding-top: 3px;
+  padding-bottom: 3px;
+  background: #0a0c11;
+  border-bottom: 1px solid var(--hair);
+  color: var(--t-4);
+  font-size: 8.5px;
+  font-weight: 700;
+  letter-spacing: 0.085em;
+  text-transform: uppercase;
+}
+
+.watchlist__head th,
+.watchlist__body th {
+  font-variant-numeric: tabular-nums;
+}
+
+.wrow__cell {
+  height: 30px;
+  color: var(--t-2);
+  font-family: var(--font-num);
+  font-size: 11.5px;
+  letter-spacing: -0.01em;
+}
+
+.wrow__cell--symb {
+  font-family: var(--font-ui);
+}
+
+.wrow__open {
+  color: var(--t-1);
+  font-size: 11.5px;
+  font-weight: 650;
+  letter-spacing: 0.02em;
+}
+
+.wrow:hover th.wrow__cell,
+.wrow:hover td.wrow__cell {
+  background: var(--s-hover);
+}
+
+.wrow--active th.wrow__cell,
+.wrow--active td.wrow__cell {
+  background: linear-gradient(90deg, rgba(77, 124, 255, 0.14), rgba(77, 124, 255, 0.03));
+}
+
+.wrow--active th.wrow__cell {
+  box-shadow: inset 2px 0 0 var(--acc);
+}
+
+.wrow__cell--buy,
+.detail__buy {
+  color: #34d399;
+}
+
+.wrow__cell--sell,
+.detail__sell {
+  color: #fb5d6b;
+}
+
+.wrow__cell--unclear,
+.detail__unclear {
+  color: var(--t-4);
+}
+
+.wrow__cell--total,
+.detail__total {
+  color: var(--t-1);
+  font-weight: 600;
+}
+
+.wrow__tag {
+  margin-left: 5px;
+  padding: 1px 4px;
+  border-radius: 3px;
+  background: rgba(77, 124, 255, 0.16);
+  color: #9db6ff;
+  font-size: 7.5px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+}
+
+.watchlist__note {
+  padding: 6px var(--pad) 8px;
+  border-top: 1px solid var(--hair);
+  background: #090b10;
+  color: var(--t-4);
+  font-size: 9px;
+  line-height: 1.5;
+  letter-spacing: 0.015em;
+}
+
+/* ------------------------------------------------------------ detail card */
+
+.detail {
+  background: var(--s-card);
+}
+
+.detail__who {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 11px var(--pad) 0;
+}
+
+.detail__symbol {
+  color: var(--t-1);
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.detail__market {
+  padding: 2px 6px;
+  border: 1px solid var(--hair-2);
+  border-radius: 4px;
+  color: var(--t-3);
+  font-size: 8px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.detail__price {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 4px var(--pad) 0;
+  color: #fff;
+  font-family: var(--font-num);
+  font-size: 28px;
+  font-weight: 600;
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+}
+
+.detail__chg {
+  padding: 2px 6px 3px;
+  border-radius: 5px;
+  font-family: var(--font-num);
+  font-size: 11px;
+  font-weight: 650;
+  letter-spacing: 0;
+  vertical-align: 3px;
+}
+
+.detail__chg--up {
+  background: rgba(52, 211, 153, 0.14);
+  box-shadow: inset 0 0 0 1px rgba(52, 211, 153, 0.3);
+  color: #4ff0b7;
+}
+
+.detail__chg--down {
+  background: rgba(251, 93, 107, 0.14);
+  box-shadow: inset 0 0 0 1px rgba(251, 93, 107, 0.3);
+  color: #ff7a86;
+}
+
+/* The day's range is one control wherever it appears: the header strip and
+   the symbol tile draw the same scale, the same ends, and the same marker, so
+   the two can never disagree about where the last price sits in the day. */
+
+.detail__range {
+  margin: 9px var(--pad) 0;
+  gap: 8px;
+}
+
+.detail__rangebar {
+  position: relative;
+  height: 3px;
+  border-radius: 2px;
+  background: linear-gradient(90deg,
+    color-mix(in srgb, var(--down) 55%, transparent),
+    rgba(255, 255, 255, 0.14) 50%,
+    color-mix(in srgb, var(--up) 55%, transparent));
+}
+
+.detail__rangepoint {
+  position: absolute;
+  top: 50%;
+  width: 7px;
+  height: 7px;
+  margin-left: -3.5px;
+  border: 0;
+  border-radius: 50%;
+  background: #fff;
+  transform: translateY(-50%);
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.8), 0 0 8px rgba(255, 255, 255, 0.45);
+}
+
+.detail__rangepoint--up {
+  background: #2ee0a8;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.8), 0 0 8px rgba(46, 224, 168, 0.6);
+}
+
+.detail__rangepoint--down {
+  background: #ff6572;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.8), 0 0 8px rgba(255, 101, 114, 0.6);
+}
+
+.detail__rangelow,
+.detail__rangehigh {
+  color: var(--t-4);
+  font-family: var(--font-num);
+  font-size: 9.5px;
+}
+
+.detail__stats {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0;
+  margin: 11px var(--pad) 0;
+  padding: 0;
+  border: 1px solid var(--hair);
+  border-radius: 8px;
+  background: #0b0e13;
+  overflow: hidden;
+}
+
+.detail__stats > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 9px;
+  border-top: 1px solid var(--hair);
+  border-left: 1px solid var(--hair);
+}
+
+.detail__stats > div:nth-child(-n + 2) {
+  border-top: 0;
+}
+
+.detail__stats > div:nth-child(odd) {
+  border-left: 0;
+}
+
+.detail__stats dt {
+  color: var(--t-4);
+  font-size: 8.5px;
+  font-weight: 700;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+}
+
+.detail__stats dd {
+  margin: 0;
+  color: var(--t-1);
+  font-family: var(--font-num);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.detail__stats--flow {
+  margin-top: 10px;
+}
+
+.split {
+  height: 4px;
+  margin: 8px var(--pad) 0;
+  border-radius: 2px;
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.detail__bookwrap,
+.sides,
+.tape {
+  margin: 10px var(--pad) 0;
+  padding: 10px;
+  border: 1px solid var(--hair);
+  border-radius: 8px;
+  background: #0a0d12;
+}
+
+.tape {
+  margin-bottom: 12px;
+}
+
+.detail__bookhead,
+.tape__head,
+.sides__head {
+  margin-bottom: 8px;
+}
+
+.tape__title,
+.detail__recenthead {
+  color: var(--t-2);
+  font-size: 8.5px;
+  font-weight: 750;
+  letter-spacing: 0.13em;
+  text-transform: uppercase;
+}
+
+.tape__count,
+.sides__count {
+  color: var(--t-4);
+  font-family: var(--font-num);
+  font-size: 9px;
+  letter-spacing: 0.02em;
+  text-transform: none;
+}
+
+.depth__row {
+  padding: 7px 9px;
+}
+
+.depth__side {
+  color: var(--t-4);
+}
+
+.depth__mid {
+  background: #070a0e;
+}
+
+.sides {
+  padding: 10px 0;
+}
+
+.sides__head {
+  padding: 0 10px;
+}
+
+.sides__grid {
+  padding: 0 10px;
+  gap: 7px;
+}
+
+.sides__col {
+  border-radius: 7px;
+  background: #0c0f14;
+}
+
+.sides__colhead {
+  padding: 5px 7px;
+}
+
+.sides__label {
+  font-size: 8px;
+  letter-spacing: 0.12em;
+}
+
+.sides__shares {
+  font-size: 9px;
+}
+
+.sides__row {
+  padding: 2px 7px;
+  font-size: 10px;
+  line-height: 1.5;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+}
+
+.sides__size {
+  min-width: 38px;
+  font-size: 9.5px;
+}
+
+.sides__time {
+  font-size: 9.5px;
+}
+
+.tape__days {
+  width: 100%;
+  border-collapse: collapse;
+  font-family: var(--font-num);
+  font-size: 10px;
+}
+
+.tape__days th {
+  padding: 3px 4px 4px;
+  border-bottom: 1px solid var(--hair);
+  color: var(--t-4);
+  font-family: var(--font-ui);
+  font-size: 8px;
+  font-weight: 700;
+  letter-spacing: 0.09em;
+  text-align: right;
+  text-transform: uppercase;
+}
+
+.tape__days th:first-child,
+.tape__days td:first-child {
+  text-align: left;
+}
+
+.tape__days td {
+  padding: 4px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.03);
+  color: var(--t-2);
+  text-align: right;
+}
+
+.tape__day--now td {
+  background: rgba(77, 124, 255, 0.07);
+  color: var(--t-1);
+}
+
+/* ------------------------------------------------------------------ status */
+
+.status {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-top: 1px solid var(--hair);
+  border-radius: 0;
+  background: #080a0e;
+}
+
+.status__row {
+  gap: 14px;
+  padding: 6px 12px;
+  font-size: 10.5px;
+  color: var(--t-2);
+}
+
+.status__item {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+}
+
+.status__state {
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.11em;
+}
+
+.status__state--live {
+  background: rgba(52, 211, 153, 0.14);
+  box-shadow: inset 0 0 0 1px rgba(52, 211, 153, 0.35);
+  color: #4ff0b7;
+}
+
+.status__state--closed {
+  background: rgba(255, 255, 255, 0.06);
+  box-shadow: inset 0 0 0 1px var(--hair-2);
+  color: var(--t-2);
+}
+
+.status__item--clock {
+  color: var(--t-1);
+  font-size: 10.5px;
+}
+
+.iq {
+  border-bottom: 1px solid var(--hair);
+  background:
+    radial-gradient(120% 200% at 0% 50%, rgba(77, 124, 255, 0.1), transparent 55%),
+    linear-gradient(180deg, #0f1218, #0b0e13);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.035);
+  padding: 11px 16px 12px;
+}
+
+.iq__sym {
+  font-size: 18px;
+  letter-spacing: 0.045em;
+}
+
+.iq__price {
+  font-size: 27px;
+}
+
+.iq__stats > div {
+  padding: 0 14px;
+  border-left: 1px solid var(--hair);
+}
+
+.iq__stats dt {
+  font-size: 8px;
+  letter-spacing: 0.12em;
+  color: var(--t-4);
+}
+
+.iq__stats dd {
+  font-size: 12.5px;
+  color: var(--t-1);
+}
+
+/* ------------------------------------------------------------------ narrow */
+
+@media (max-width: 1280px) {
+  .detail__stats {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .detail__stats > div {
+    border-left: 0;
+    border-top: 1px solid var(--hair);
+  }
+
+  .detail__stats > div:first-child {
+    border-top: 0;
+  }
+}
+
+@media (max-width: 900px) {
+  .app__body {
+    padding: 6px;
+    gap: 6px;
+  }
+
+  .toolbar {
+    height: auto;
+    min-height: 52px;
+    padding: 6px 8px;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+
+  .toolbar__sep {
+    display: none;
+  }
+}
+/* ======================================================= 2027 · THREE · fix
+ * Two measured defects from the first pass, fixed at the cause.
+ *
+ * 1. The detail card is a flex column, so every child shrank to fit the pane
+ *    and the session figures collapsed to a two-pixel sliver (their content
+ *    was still there, clipped by overflow). The card now stacks as blocks
+ *    and scrolls, which is what a column of cards wants.
+ * 2. Eight numeric columns cannot be read in 336 pixels: the last price and
+ *    the total were ellipsised in the very first row. The pane is 388 pixels
+ *    and every column has a width sized to its own content, so a price
+ *    prints whole and no header is cut.
+ */
+
+.detail {
+  display: block;
+}
+
+.detail > * {
+  flex: none;
+}
+
+.watchpane {
+  grid-template-rows: fit-content(46%) minmax(0, 1fr);
+}
+
+.app--with-watchlist .app__body {
+  grid-template-columns: 44px minmax(0, 1fr) 388px;
+}
+
+/* one width per column, in the order the header declares them */
+
+.watchlist__table thead th:nth-child(1) {
+  width: 76px;
+}
+
+.watchlist__table thead th:nth-child(2) {
+  width: 66px;
+}
+
+.watchlist__table thead th:nth-child(3) {
+  width: 44px;
+}
+
+.watchlist__table thead th:nth-child(4),
+.watchlist__table thead th:nth-child(5) {
+  width: 40px;
+}
+
+.watchlist__table thead th:nth-child(6) {
+  width: 38px;
+}
+
+.watchlist__table thead th:nth-child(7) {
+  width: 44px;
+}
+
+.watchlist__table thead th:nth-child(8) {
+  width: 40px;
+}
+
+.watchlist__table thead th {
+  padding-left: 1px;
+  padding-right: 1px;
+  font-size: 7.5px;
+  letter-spacing: 0.02em;
+}
+
+.watchlist__table thead th:last-child {
+  padding-right: 5px;
+}
+
+.wrow__cell {
+  padding-left: 1px;
+  padding-right: 1px;
+  font-size: 10px;
+}
+
+.wrow__cell--symb {
+  padding-left: 7px;
+  font-size: 11px;
+}
+
+.wrow__cell:nth-child(2) {
+  font-size: 10.5px;
+}
+
+.wrow__cell--delta,
+.wrow__cell--total {
+  font-size: 9.5px;
+}
+
+.watchlist__body {
+  scrollbar-width: thin;
+}
+
+/* the instrument header's stat cells tighten their gutters */
+
+.iq__stats > div {
+  padding: 0 11px;
+}
+
+/* the tape's two columns get a little more air now that the pane is wider */
+
+.sides__row {
+  font-size: 10.5px;
+}
+
+.sides__size {
+  min-width: 44px;
+  font-size: 10px;
+}
+
+.sides__time {
+  font-size: 10px;
+}
+
+/* the status strip reads as one calm line */
+
+.status__row {
+  align-items: baseline;
+  row-gap: 4px;
+}
+
+.status__item {
+  white-space: nowrap;
+}
+
+/* narrow screens: the pane keeps its own readable width only when it can */
+
+@media (max-width: 1280px) {
+  .app--with-watchlist .app__body {
+    grid-template-columns: 44px minmax(0, 1fr) 360px;
+  }
+
+  .watchlist__table thead th:nth-child(1) {
+    width: 64px;
+  }
+
+  .watchlist__table thead th:nth-child(2) {
+    width: 60px;
+  }
+}
+/* ===================================================== 2027 · THREE · tidy
+ * The last two defects the measurements found: the total column was two
+ * pixels short of its own number, and the declared widths summed two pixels
+ * wider than the table body, which put a scrollbar under a list that fits.
+ * Both are arithmetic, so both are fixed with arithmetic.
+ */
+
+.watchlist__table thead th:nth-child(3) {
+  width: 42px;
+}
+
+.wrow__cell--total {
+  padding-right: 4px;
+  font-size: 9px;
+}
+
+.watchlist__table thead th:last-child {
+  font-size: 7px;
+  letter-spacing: 0.01em;
+}
+/* ==================================================== 2027 · THREE · strip
+ * The last band that still looked like an earlier version of the app: the
+ * indicators row above the chart, where a grey pill, a bare select and five
+ * differently shaped chips sat at four different heights. It is now one
+ * strip with one control height and one chip shape, so it reads as a tool
+ * bar rather than a pile of leftovers.
+ */
+
+.indicators {
+  height: 44px;
+  padding: 0 12px;
+  gap: 10px;
+  border-bottom: 1px solid var(--hair);
+  background: #090b10;
+  box-shadow: inset 0 -1px 0 rgba(0, 0, 0, 0.5);
+}
+
+.indicators__head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.indicators__title {
+  color: var(--t-4);
+  font-size: 9px;
+  font-weight: 750;
+  letter-spacing: 0.13em;
+  text-transform: uppercase;
+}
+
+.indicators__select,
+.indicators select {
+  height: 28px;
+  padding: 0 8px;
+  border: 1px solid var(--hair);
+  border-radius: var(--r-ctl);
+  background: var(--s-card);
+  color: var(--t-1);
+  font-size: 11px;
+}
+
+.indicators__add,
+.indicators__reset,
+.indicators button {
+  height: 28px;
+  padding: 0 10px;
+  border: 1px solid var(--hair);
+  border-radius: var(--r-ctl);
+  background: var(--s-card);
+  color: var(--t-3);
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.indicators__add:hover,
+.indicators__reset:hover,
+.indicators button:hover {
+  border-color: var(--hair-2);
+  background: var(--s-hover);
+  color: var(--t-1);
+}
+
+.indicators__count {
+  color: var(--t-4);
+  font-family: var(--font-num);
+  font-size: 10px;
+}
+
+.indicators__list {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.indicators__list::-webkit-scrollbar {
+  display: none;
+}
+
+.indicator {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  height: 28px;
+  padding: 0 4px 0 9px;
+  border: 1px solid var(--hair);
+  border-radius: 999px;
+  background: var(--s-card);
+  color: var(--t-2);
+  white-space: nowrap;
+}
+
+.indicator:hover {
+  border-color: var(--hair-2);
+  background: var(--s-raise);
+}
+
+.indicator__dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #34d399;
+  box-shadow: 0 0 7px rgba(52, 211, 153, 0.65);
+}
+
+.indicator__title {
+  color: var(--t-1);
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+
+.indicator__pane {
+  padding: 1px 5px;
+  border-radius: 3px;
+  background: rgba(77, 124, 255, 0.16);
+  color: #a8c0ff;
+  font-size: 7.5px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.indicator__icon {
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--t-4);
+  font-size: 10px;
+  line-height: 1;
+}
+
+.indicator__icon:hover {
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--t-1);
+}
+
+.indicators__quiet {
+  margin: 0;
+  color: var(--t-4);
+  font-size: 10px;
+}
+
+/* the detail card's own scrollbar sits inside its rounded edge */
+
+.detail::-webkit-scrollbar {
+  width: 6px;
+}
+
+.detail::-webkit-scrollbar-thumb {
+  background: #232a37;
+  background-clip: padding-box;
+  border: 1px solid transparent;
+  border-radius: 6px;
+}
+
+/* the chart card's bottom edge meets the status strip cleanly */
+
+.app__main > .status {
+  border-radius: 0;
+}
+
+/* focus, everywhere, once */
+
+:focus-visible {
+  outline: 2px solid var(--acc);
+  outline-offset: 1px;
+}
+/* ================================================= 2027 · THREE · switches
+ * The On/Off control was a word squeezed into the same 20px circle as the
+ * remove cross, so the two read as one grey smudge and the state had to be
+ * deciphered. It is a switch now: a pill with its own dot and word, filled
+ * green when the study is drawn on the chart, hollow and quiet when it is
+ * not, and the whole chip steps back a level when it is off.
+ */
+
+.indicator__toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  width: auto;
+  min-width: 44px;
+  height: 22px;
+  padding: 0 8px;
+  border: 1px solid var(--hair-2);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.045);
+  color: var(--t-4);
+  font-family: var(--font-ui);
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  line-height: 1;
+  text-transform: uppercase;
+}
+
+.indicator__toggle::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: 0.55;
+}
+
+.indicator__toggle:hover {
+  border-color: var(--hair-2);
+  background: rgba(255, 255, 255, 0.09);
+  color: var(--t-2);
+}
+
+.indicator__toggle[aria-pressed="true"] {
+  border-color: rgba(52, 211, 153, 0.6);
+  background: rgba(52, 211, 153, 0.18);
+  color: #5cf5bc;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.14),
+    0 0 12px -4px rgba(52, 211, 153, 0.85);
+}
+
+.indicator__toggle[aria-pressed="true"]::before {
+  background: #34d399;
+  opacity: 1;
+  box-shadow: 0 0 7px rgba(52, 211, 153, 0.95);
+}
+
+.indicator__toggle[aria-pressed="true"]:hover {
+  background: rgba(52, 211, 153, 0.26);
+  color: #8dffd3;
+}
+
+/* an off study says so in more than the switch: it recedes */
+
+.indicator--off {
+  border-color: transparent;
+  background: rgba(255, 255, 255, 0.018);
+}
+
+.indicator--off .indicator__title {
+  color: var(--t-4);
+}
+
+.indicator--off .indicator__pane {
+  opacity: 0.4;
+}
+
+.indicator--off .indicator__dot {
+  filter: grayscale(1);
+  opacity: 0.45;
+}
+
+.indicator--off .indicator__icon {
+  color: var(--t-4);
+}
+
+/* the dot is a colour swatch: keep it round and ringed at every zoom */
+
+.indicator__dot {
+  width: 8px;
+  height: 8px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.22);
+  cursor: pointer;
+}
+
+.indicator__dot::-webkit-color-swatch-wrapper {
+  padding: 0;
+}
+
+.indicator__dot::-webkit-color-swatch {
+  border: 0;
+  border-radius: 50%;
+}
+/* ================================================= 2027 · THREE · switch ii
+ * "Off" was quiet to the point of disappearing. It now reads as a clear
+ * grey state on a bordered track, with only its dot and the chip itself
+ * dimmed, so both states are legible at a glance and neither is invisible.
+ */
+
+.indicator__toggle {
+  color: #98a3b8;
+  border-color: #2b3342;
+  background: #141922;
+}
+
+.indicator__toggle::before {
+  opacity: 0.7;
+}
+
+.indicator__toggle:hover {
+  color: #cdd6e6;
+  border-color: #3a4457;
+  background: #1a2130;
+}
+
+.indicator--off .indicator__toggle {
+  color: #8b96aa;
+  border-color: #2b3342;
+  background: #12161e;
+}
+
+.indicator--off .indicator__title {
+  color: #8b96aa;
+}
+
+.indicator--off {
+  background: #0c1016;
+  border-color: #1b2129;
+}
+/* ============================================== 2027 · THREE · sides & book
+ * Two requests, one law.
+ *
+ * 1. Side has a colour. Buying volume is green, selling volume is red, and
+ *    the session delta takes the side it leans to: green when the day's net
+ *    is positive, red when it is negative. So a column of figures answers
+ *    "who did it" before it is read, and one colour means one thing
+ *    everywhere: detail card, live prints, watchlist.
+ * 2. The order book and the prints name their columns. The book states
+ *    Side, Time, Price and Volume over rows that fill them; each side of
+ *    the tape states Time, Price and Vol over figures that line up beneath.
+ */
+
+/* ---- one colour, one meaning, at a specificity that survives the layout */
+
+.detail__stats dd.detail__buy,
+.tape__days td.detail__buy,
+.wrow__cell.wrow__cell--buy,
+.screener__cell--buy {
+  color: #35e3ac;
+}
+
+.detail__stats dd.detail__sell,
+.tape__days td.detail__sell,
+.wrow__cell.wrow__cell--sell,
+.screener__cell--sell {
+  color: #ff6f7b;
+}
+
+.detail__stats dd.detail__buy,
+.detail__stats dd.detail__sell {
+  font-weight: 700;
+}
+
+/* the delta is the sum of the two above, so it is toned by its own sign */
+
+.detail__stats dd.detail__buy,
+.detail__stats dd.detail__sell {
+  font-variant-numeric: tabular-nums;
+}
+
+.wrow__cell--delta.wrow__cell--up {
+  color: #35e3ac;
+}
+
+.wrow__cell--delta.wrow__cell--down {
+  color: #ff6f7b;
+}
+
+.wrow__cell--delta.wrow__cell--up,
+.wrow__cell--delta.wrow__cell--down {
+  font-weight: 600;
+}
+
+/* ---- the order book states its columns */
+
+.depth__head {
+  display: grid;
+  grid-template-columns: 30px 38px minmax(0, 1fr) 54px 40px;
+  gap: 7px;
+  padding: 5px 9px 4px;
+  border-bottom: 1px solid var(--hair);
+  color: var(--t-4);
+  font-family: var(--font-ui);
+  font-size: 7.5px;
+  font-weight: 750;
+  letter-spacing: 0.1em;
+  line-height: 1;
+  text-transform: uppercase;
+}
+
+.depth__head span:nth-child(3),
+.depth__head span:nth-child(4) {
+  text-align: right;
+}
+
+.depth__row {
+  grid-template-columns: 30px 38px minmax(0, 1fr) 54px 40px;
+  gap: 7px;
+}
+
+.depth__time {
+  color: var(--t-4);
+  font-size: 9.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.depth__price {
+  text-align: right;
+}
+
+/* ---- the tape states its columns, one header per side */
+
+.sides__cols {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: 6px;
+  padding: 4px 8px 3px;
+  border-bottom: 1px solid var(--hair);
+  color: var(--t-4);
+  font-family: var(--font-ui);
+  font-size: 7.5px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  line-height: 1;
+  text-transform: uppercase;
+}
+
+.sides__cols span:nth-child(2),
+.sides__cols span:nth-child(3) {
+  text-align: right;
+}
+
+.sides__cols span:nth-child(3) {
+  min-width: 44px;
+}
+
+.sides__list {
+  padding: 3px 0;
+}
+
+/* the day table's buy and sell columns carry the same two colours */
+
+.tape__days td.detail__buy,
+.tape__days td.detail__sell {
+  font-weight: 600;
+}
+/* ============================================ 2027 · THREE · measure better
+ * The total column reported a clean scrollWidth while still drawing an
+ * ellipsis: text-overflow clips the glyphs without overflowing the box, so
+ * the earlier check could not see it. The column is four pixels wider and
+ * the change column two narrower, which is the price of a whole number.
+ */
+
+.watchlist__table thead th:nth-child(3) {
+  width: 38px;
+}
+
+.watchlist__table thead th:nth-child(8) {
+  width: 44px;
+}
+/* ============================================ 2027 · THREE · symbol column
+ * The remove cross sat in the symbol column at all times, costing the ticker
+ * the last pixel of its own width. It now appears when the row is pointed at
+ * or focused, which is when anyone would reach for it anyway, and the name
+ * has room to breathe.
+ */
+
+.wrow__remove {
+  opacity: 0;
+  transition: opacity 90ms ease;
+}
+
+.wrow:hover .wrow__remove,
+.wrow:focus-within .wrow__remove,
+.wrow--active .wrow__remove {
+  opacity: 1;
+}
+
+.watchlist__table thead th:nth-child(1) {
+  width: 78px;
+}
+
+.watchlist__table thead th:nth-child(2) {
+  width: 64px;
+}
+
+.watchlist__table thead th:nth-child(6) {
+  width: 38px;
+}
+
+/* the tape's net delta and the card's delta agree on their two colours */
+
+.wrow__cell--delta.wrow__cell--up,
+.wrow__cell--up {
+  color: #35e3ac;
+}
+
+.wrow__cell--delta.wrow__cell--down,
+.wrow__cell--down {
+  color: #ff6f7b;
+}
+/* ============================================================ 2027 · GLASS
+ * One material for the whole terminal.
+ *
+ * The chart plate stays opaque, because a candle is read against its own
+ * ground and nothing must tint it. Everything around that plate - the tool
+ * bars, the drawing rail, the watchlist, the instrument rail, the status
+ * strip and every card inside them - is glass: a translucent pane with a
+ * blurred, colour-saturated backdrop, a bright hairline rim, a sheen that
+ * runs from the top-left corner, and a deep shadow so it floats over the
+ * ambient field instead of sitting on a flat black page.
+ *
+ * Three things are deliberate:
+ *   - the backdrop is lit, not black. Two blue glows and one green sit
+ *     behind everything, so a pane has something to refract;
+ *   - blur is spent on panes only. Rows and chips get a translucent fill
+ *     with no backdrop-filter, because stacking blurs on every row of a
+ *     tape is how a terminal drops frames;
+ *   - contrast is checked after the material, not assumed from it.
+ */
+
+:root {
+  --glass-fill: rgba(255, 255, 255, 0.045);
+  --glass-fill-2: rgba(255, 255, 255, 0.07);
+  --glass-fill-3: rgba(255, 255, 255, 0.10);
+  --glass-line: rgba(255, 255, 255, 0.155);
+  --glass-line-2: rgba(255, 255, 255, 0.24);
+  --glass-sheen: linear-gradient(
+    155deg,
+    rgba(255, 255, 255, 0.055) 0%,
+    rgba(255, 255, 255, 0.016) 24%,
+    rgba(255, 255, 255, 0.004) 48%,
+    rgba(255, 255, 255, 0) 100%
+  );
+  --glass-rim: inset 0 1px 0 rgba(255, 255, 255, 0.22),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.03);
+  --glass-drop: 0 30px 80px -34px rgba(0, 0, 0, 1),
+    0 6px 18px -10px rgba(0, 0, 0, 0.85);
+  --glass-blur: blur(22px) saturate(170%);
+  --glass-blur-sm: blur(12px) saturate(150%);
+}
+
+/* ---- the field behind the glass: the same black as the chart plate
+ *
+ * It used to be lit - two blue glows, a green and a purple - because a
+ * backdrop-filter needs something to refract. But every pane sits on that
+ * field, so the glow came through the glass and tinted the whole terminal
+ * mauve. The page is black now, matched to the plate the candles are drawn on,
+ * and the panes get their depth from their own fill, rim and sheen alone. */
+
+html,
+body {
+  background-color: #000000;
+}
+
+body {
+  background-image: none;
+}
+
+/* Frosted glass needs something to scatter. A fixed grain sits between the
+ * lit field and the panes: every pane's backdrop-filter smears it, which is
+ * what makes a translucent panel read as frosted acrylic instead of a navy
+ * rectangle that happens to have a border. */
+
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  opacity: 0.055;
+  mix-blend-mode: overlay;
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='3' stitchTiles='stitch'/></filter><rect width='160' height='160' filter='url(%23n)'/></svg>");
+  background-size: 160px 160px;
+}
+
+.app {
+  position: relative;
+  z-index: 1;
+}
+
+/* ---- the two tool bars: glass, pinned to the field above the panes */
+
+.toolbar {
+  /* The calendar drops out of this bar over the plate: the bar has to be a
+   * layer of its own, or the chart's canvas paints through the month grid. */
+  position: relative;
+  z-index: 20;
+  border-bottom: 1px solid var(--glass-line);
+  background-image: var(--glass-sheen);
+  background-color: rgba(0, 0, 0, 0.55);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  box-shadow: 0 10px 30px -22px rgba(0, 0, 0, 0.9);
+}
+
+.indicators {
+  border-bottom: 1px solid var(--glass-line);
+  background-image: var(--glass-sheen);
+  background-color: rgba(0, 0, 0, 0.44);
+  -webkit-backdrop-filter: var(--glass-blur-sm);
+  backdrop-filter: var(--glass-blur-sm);
+}
+
+/* ---- the panes */
+
+.tv-rail,
+.watchlist,
+.detail,
+.app__main {
+  border: 1px solid var(--glass-line);
+  border-radius: 7px;
+  background-image: var(--glass-sheen);
+  background-color: rgba(255, 255, 255, 0.075);
+  background-blend-mode: overlay, normal;
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  box-shadow: var(--glass-rim), var(--glass-drop);
+}
+
+/* The chart plate keeps its own opaque ground - a candle must be read
+ * against a flat field - but it is finished like a screen under glass: a
+ * corner to match the frame, a hairline, and the reflection every glass
+ * surface throws across its top third. The sheen is drawn over the canvas
+ * at a few percent, so it reads as a reflection and never competes with a
+ * wick. */
+
+.chart,
+.tv-chart {
+  position: relative;
+  border-radius: 7px;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.045);
+  overflow: hidden;
+}
+
+.chart::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  pointer-events: none;
+  border-radius: 7px;
+  background:
+    linear-gradient(
+      180deg,
+      rgba(140, 175, 255, 0.075) 0%,
+      rgba(140, 175, 255, 0.022) 12%,
+      rgba(140, 175, 255, 0) 30%
+    ),
+    radial-gradient(
+      120% 80% at 0% 0%,
+      rgba(160, 195, 255, 0.06),
+      transparent 55%
+    );
+}
+
+/* ---- cards inside the panes: a lighter glass, a shorter blur */
+
+.depth,
+.sides__col,
+.tape,
+.watchlist__head,
+.screener,
+.indicators__select,
+.indicators__add,
+.indicators__reset,
+.indicator,
+.toolbar__symbol,
+.toolbar__icon,
+.tv-rail {
+  background-color: rgba(255, 255, 255, 0.07);
+}
+
+/* the two side panes sit a shade brighter than the rail, and their rim is
+   drawn twice: a hairline and an inner highlight, so the acrylic reads as
+   an edge rather than a gradient */
+
+.watchlist,
+.detail {
+  border-color: rgba(255, 255, 255, 0.185);
+  border-top-color: rgba(255, 255, 255, 0.26);
+}
+
+.tv-rail,
+.app__main {
+  border-top-color: rgba(255, 255, 255, 0.22);
+}
+
+.watchlist,
+.detail {
+  background-color: rgba(255, 255, 255, 0.085);
+}
+
+/* the instrument rail is a header, not a card: it stays flush and thin */
+
+.iq {
+  border: 0;
+  border-bottom: 1px solid var(--glass-line);
+  border-radius: 7px 7px 0 0;
+  background-image: none;
+  background-color: rgba(255, 255, 255, 0.025);
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+.status {
+  border: 0;
+  border-top: 1px solid var(--glass-line);
+  border-radius: 0 0 7px 7px;
+  background-color: rgba(0, 0, 0, 0.55);
+  box-shadow: none;
+}
+
+.tape {
+  border-radius: 7px;
+}
+
+.depth {
+  border-radius: 7px;
+  background-color: rgba(255, 255, 255, 0.035);
+}
+
+.sides__col {
+  border-radius: 5px;
+  background-color: rgba(255, 255, 255, 0.028);
+}
+
+/* ---- controls: frosted, with a bright rim on the one that is on */
+
+.toolbar__chip,
+.toolbar__menu,
+.toolbar__session,
+.indicator__toggle,
+.indicator__icon,
+.wrow__remove,
+.watchlist__add,
+.watchlist__toggle,
+.toolbar__chip:hover,
+.toolbar__menu:hover,
+.indicator:hover,
+.indicator__toggle:hover,
+.indicator__icon:hover,
+.watchlist__add:hover,
+.watchlist__toggle:hover,
+.toolbar__chip--on,
+.toolbar__menu--on,
+.tv-rail__tool--on {
+  background-image: linear-gradient(
+    180deg,
+    rgba(77, 124, 255, 0.34),
+    rgba(77, 124, 255, 0.18)
+  );
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.28),
+    0 0 0 1px rgba(77, 124, 255, 0.45),
+    0 6px 18px -10px rgba(77, 124, 255, 0.9);
+}
+
+/* the timeframe control is one glass capsule with a lit segment */
+
+.tf,
+.tf__group,
+.timeframes {
+  background-color: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+/* ---- lists and tables: fill, not blur */
+
+.wrow {
+  background-color: transparent;
+}
+
+.wrow:hover {
+  background-color: rgba(255, 255, 255, 0.055);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.05);
+}
+
+.wrow--active {
+  background-image: linear-gradient(
+    90deg,
+    rgba(77, 124, 255, 0.22),
+    rgba(77, 124, 255, 0.04) 70%
+  );
+  box-shadow: inset 0 0 0 1px rgba(77, 124, 255, 0.28);
+}
+
+.watchlist__table thead th {
+  background-color: rgba(255, 255, 255, 0.03);
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+}
+
+.sides__colhead {
+  background-color: rgba(255, 255, 255, 0.02);
+}
+
+.depth__row--ask {
+  background-image: linear-gradient(
+    90deg,
+    rgba(242, 54, 69, 0.14),
+    rgba(242, 54, 69, 0.04)
+  );
+}
+
+.depth__row--bid {
+  background-image: linear-gradient(
+    90deg,
+    rgba(8, 153, 129, 0.16),
+    rgba(8, 153, 129, 0.04)
+  );
+}
+
+.depth__head,
+.depth__mid {
+  background-color: rgba(0, 0, 0, 0.45);
+  border-color: rgba(255, 255, 255, 0.07);
+}
+
+/* ---- edges: light where the glass ends */
+
+.watchlist__body,
+.detail {
+  scrollbar-color: rgba(255, 255, 255, 0.22) transparent;
+}
+
+.watchlist__body::-webkit-scrollbar-thumb,
+.detail::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.18);
+  border-radius: 6px;
+}
+
+.watchlist__body::-webkit-scrollbar-thumb:hover,
+.detail::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, 0.3);
+}
+
+/* ---- ink on glass: the quiet greys lift a step so they still read */
+
+.status__item,
+.watchlist__note,
+.tape__count,
+.sides__count,
+.depth__time,
+.iq__label {
+  color: #7d879b;
+}
+
+.depth__side,
+.depth__head,
+.sides__cols,
+.watchlist__th {
+  color: #8b96aa;
+}
+
+/* the section titles carry a touch more weight on a lit ground */
+
+.tape__title,
+.sides__label,
+.watchlist__title,
+.depth__mid span:first-child {
+  color: #c8d0de;
+  letter-spacing: 0.12em;
+}
+
+/* the two figure blocks are one card each, in the same material as every
+   other card: the flow block still carried an opaque ground from the older
+   layout, which made one card look pasted over the glass */
+
+.detail__stats {
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 7px;
+  background-image: none;
+  background-color: rgba(255, 255, 255, 0.04);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07);
+  overflow: hidden;
+}
+
+.detail__stats > div {
+  border-color: rgba(255, 255, 255, 0.06);
+}
+
+.detail__stats--flow {
+  background-color: rgba(255, 255, 255, 0.045) !important;
+}
+
+/* the day table and the tape sit on the pane, not on another card */
+
+.tape__days tbody tr {
+  background-color: transparent;
+}
+
+.tape__day--now td {
+  background-color: rgba(255, 255, 255, 0.03);
+}
+
+/* ---- the browser's own furniture, so nothing looks like a hole */
+
+::selection {
+  background: rgba(77, 124, 255, 0.4);
+  color: #fff;
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .toolbar,
+  .indicators,
+  .tv-rail,
+  .watchlist,
+  .detail,
+  .app__main,
+  .depth,
+  .sides__col,
+  .tape,
+  .indicator {
+    background-color: rgba(14, 14, 14, 0.96);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+/* ====================================================== 2027 · GLASS · ii
+ * The blocks that were still matte.
+ *
+ * The order book, the recent-transactions card and the settings dialog were
+ * each drawn before the glass existed, so each one punched an opaque
+ * rectangle through the pane it sits in. They are rebuilt on the same
+ * material as every other card here: a translucent fill over the lit field,
+ * one hairline, a highlight along the top edge, and wells a shade darker
+ * where a table nests inside a card. The controls in the two tool bars follow
+ * the same law - a translucent fill that brightens on hover, never a solid
+ * grey - and every input loses its opaque black ground for the same reason.
+ */
+
+/* ---- the book and the prints: cards on the pane, not holes in it */
+
+.detail__bookwrap,
+.sides {
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  border-top-color: rgba(255, 255, 255, 0.14);
+  border-radius: 7px;
+  background-image: none;
+  background-color: rgba(255, 255, 255, 0.045);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.09);
+  overflow: hidden;
+}
+
+/* the book itself is a well inside that card: darker than the card, so the
+ * nesting reads even when the pane behind it is bright */
+
+.depth {
+  border: 1px solid rgba(255, 255, 255, 0.075);
+  border-radius: 5px;
+  background-image: none;
+  background-color: rgba(4, 8, 14, 0.34);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.05),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.35);
+  overflow: hidden;
+}
+
+.depth__head {
+  border-bottom: 1px solid rgba(255, 255, 255, 0.09);
+  background-image: none;
+  background-color: rgba(255, 255, 255, 0.03);
+  color: #8b96aa;
+  font-variant-numeric: tabular-nums;
+}
+
+.depth__mid {
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  background-image: none;
+  background-color: rgba(255, 255, 255, 0.045);
+  font-variant-numeric: tabular-nums;
+}
+
+/* the depth bar behind each price: a tint, not a block of colour */
+
+.depth__row {
+  font-variant-numeric: tabular-nums;
+}
+
+.depth__row + .depth__row {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.028);
+}
+
+.depth__row--ask {
+  background-image: linear-gradient(
+    90deg,
+    rgba(255, 111, 123, 0.17),
+    rgba(255, 111, 123, 0.03) 78%
+  );
+}
+
+.depth__row--bid {
+  background-image: linear-gradient(
+    90deg,
+    rgba(53, 227, 172, 0.18),
+    rgba(53, 227, 172, 0.03) 78%
+  );
+}
+
+.depth__track {
+  background-color: rgba(255, 255, 255, 0.05);
+  border-radius: 2px;
+}
+
+.depth__fill {
+  border-radius: 2px;
+  opacity: 0.55;
+}
+
+.depth__time,
+.depth__side {
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---- recent transactions: two tinted wells, one per side */
+
+.sides__col {
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 5px;
+  background-image: none;
+  background-color: rgba(4, 8, 14, 0.28);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.05),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.3);
+}
+
+.sides__col--buy {
+  border-color: rgba(53, 227, 172, 0.3);
+}
+
+.sides__col--sell {
+  border-color: rgba(255, 111, 123, 0.3);
+}
+
+.sides__colhead {
+  border-bottom: 1px solid rgba(255, 255, 255, 0.075);
+  background-image: none;
+  background-color: rgba(255, 255, 255, 0.03);
+}
+
+.sides__col--buy .sides__colhead {
+  background-image: linear-gradient(
+    180deg,
+    rgba(53, 227, 172, 0.15),
+    rgba(53, 227, 172, 0.02)
+  );
+}
+
+.sides__col--sell .sides__colhead {
+  background-image: linear-gradient(
+    180deg,
+    rgba(255, 111, 123, 0.15),
+    rgba(255, 111, 123, 0.02)
+  );
+}
+
+.sides__cols,
+.sides__row,
+.sides__time,
+.sides__price,
+.sides__shares,
+.sides__size {
+  font-variant-numeric: tabular-nums;
+}
+
+.sides__row + .sides__row {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.028);
+}
+
+.sides__empty {
+  color: #7d879b;
+}
+
+/* the live-prints card already wears the material; its day table sits on it */
+
+.tape__head {
+  border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+}
+
+.tape__days thead th {
+  background-image: none;
+  background-color: rgba(255, 255, 255, 0.03);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+  color: #8b96aa;
+}
+/* ---- the two tool bars: frosted controls, never a solid grey */
+
+.toolbar__icon,
+.toolbar__menu,
+.toolbar__chip,
+.toolbar__symbol,
+.toolbar__session select {
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  border-radius: 8px;
+  background-image: none;
+  background-color: rgba(255, 255, 255, 0.045);
+  color: var(--text);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.09);
+}
+
+.toolbar__icon:hover:not(:disabled),
+.toolbar__menu:hover,
+.toolbar__chip:hover,
+.toolbar__symbol:hover,
+.toolbar__session select:hover {
+  border-color: rgba(255, 255, 255, 0.18);
+  background-image: none;
+  background-color: rgba(255, 255, 255, 0.1);
+  color: #ffffff;
+}
+
+.toolbar__icon--on,
+.toolbar__menu--on,
+.toolbar__chip--on {
+  border-color: rgba(112, 152, 255, 0.5);
+  background-image: linear-gradient(
+    180deg,
+    rgba(77, 124, 255, 0.34),
+    rgba(77, 124, 255, 0.16)
+  );
+  background-color: transparent;
+  color: #dbe6ff;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.3),
+    0 6px 18px -10px rgba(77, 124, 255, 0.9);
+}
+
+.toolbar__sep {
+  background-color: rgba(255, 255, 255, 0.09);
+}
+
+.toolbar__icon:disabled,
+.toolbar__menu:disabled {
+  opacity: 0.4;
+}
+
+/* ---- the indicators strip */
+
+.indicators__select,
+.indicators__add,
+.indicators__reset {
+  border: 1px solid rgba(255, 255, 255, 0.11);
+  border-radius: 8px;
+  background-image: none;
+  background-color: rgba(255, 255, 255, 0.055);
+  color: var(--text);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1);
+}
+
+.indicators__add:hover,
+.indicators__reset:hover {
+  border-color: rgba(255, 255, 255, 0.2);
+  background-color: rgba(255, 255, 255, 0.11);
+}
+
+.indicators__count {
+  border: 1px solid rgba(112, 152, 255, 0.35);
+  background-image: none;
+  background-color: rgba(77, 124, 255, 0.16);
+  color: #b9c9ff;
+  font-variant-numeric: tabular-nums;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
+}
+
+.indicator {
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 999px;
+  background-image: none;
+  background-color: rgba(255, 255, 255, 0.05);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.09);
+}
+
+.indicator:hover {
+  border-color: rgba(255, 255, 255, 0.2);
+  background-image: none;
+  background-color: rgba(255, 255, 255, 0.095);
+}
+
+.indicator--off {
+  background-color: rgba(255, 255, 255, 0.022);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
+}
+
+/* the switch stays the one saturated thing in the strip */
+.indicator__toggle {
+  border-radius: 999px;
+}
+
+/* ---- every field on the page: glass, one rim, one inset shadow */
+
+.indicators__select,
+.screener__search,
+.quicksearch__input,
+.settings-row input[type="number"],
+.settings-row input[type="text"],
+.settings-row textarea,
+.settings-row select {
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 8px;
+  background-image: none;
+  background-color: rgba(255, 255, 255, 0.055);
+  color: var(--text);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.07),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.3);
+}
+
+.indicators__select:hover,
+.screener__search:hover,
+.quicksearch__input:hover,
+.settings-row input[type="number"]:hover,
+.settings-row input[type="text"]:hover,
+.settings-row textarea:hover,
+.settings-row select:hover {
+  border-color: rgba(255, 255, 255, 0.2);
+}
+
+.indicators__select:focus,
+.screener__search:focus,
+.quicksearch__input:focus,
+.settings-row input[type="number"]:focus,
+.settings-row input[type="text"]:focus,
+.settings-row textarea:focus,
+.settings-row select:focus {
+  border-color: rgba(112, 152, 255, 0.6);
+  background-color: rgba(255, 255, 255, 0.075);
+  box-shadow:
+    0 0 0 3px rgba(77, 124, 255, 0.2),
+    inset 0 1px 0 rgba(255, 255, 255, 0.09);
+}
+
+.screener__search::placeholder,
+.quicksearch__input::placeholder,
+.settings-row input::placeholder {
+  color: #6f7a8d;
+}
+
+/* the fields' own furniture, so a textarea does not read as a black hole */
+
+.settings-row input[type="color"] {
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 7px;
+  background-image: none;
+  background-color: rgba(255, 255, 255, 0.05);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12);
+}
+
+.settings-row input[type="color"]::-webkit-color-swatch-wrapper {
+  padding: 2px;
+}
+
+.settings-row input[type="color"]::-webkit-color-swatch {
+  border: 0;
+  border-radius: 5px;
+}
+/* ---- the settings dialog: a sheet of glass over the dimmed chart */
+
+.settings-haze {
+  background: rgba(0, 0, 0, 0.42);
+  -webkit-backdrop-filter: blur(9px) saturate(120%);
+  backdrop-filter: blur(9px) saturate(120%);
+}
+
+/* the sheet keeps less of the night than the haze did: at 0.66 the blurred
+ * chart still shows through, which is what makes the panel read as glass
+ * rather than as a second, flatter background */
+
+.settings-dialog {
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-top-color: rgba(255, 255, 255, 0.34);
+  border-radius: 9px;
+  background-image: var(--glass-sheen);
+  background-color: rgba(9, 9, 9, 0.66);
+  background-blend-mode: overlay, normal;
+  -webkit-backdrop-filter: blur(34px) saturate(185%);
+  backdrop-filter: blur(34px) saturate(185%);
+  box-shadow:
+    var(--glass-rim),
+    0 50px 120px -46px rgba(0, 0, 0, 1),
+    0 14px 40px -18px rgba(0, 0, 0, 0.9);
+}
+
+.settings-dialog__head {
+  padding: 12px 16px 10px;
+  background-image: none;
+  background-color: transparent;
+  box-shadow: inset 0 -1px 0 rgba(255, 255, 255, 0.09);
+}
+
+.settings-dialog__head h2 {
+  color: #eef1f7;
+  font-size: 13.5px;
+  font-weight: 600;
+  letter-spacing: 0.005em;
+}
+
+.settings-dialog__close {
+  border: 1px solid transparent;
+  border-radius: 8px;
+  color: #9aa3b5;
+}
+
+.settings-dialog__close:hover {
+  border-color: rgba(255, 255, 255, 0.14);
+  background-image: none;
+  background-color: rgba(255, 255, 255, 0.08);
+  color: #ffffff;
+}
+
+.settings-tabs {
+  gap: 4px;
+  padding: 8px 14px 0;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.09);
+}
+
+.settings-tab {
+  padding: 6px 11px 8px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: 8px 8px 0 0;
+  color: #8b96aa;
+  font-size: 12px;
+}
+
+.settings-tab:hover:not(:disabled) {
+  background-color: rgba(255, 255, 255, 0.055);
+  color: #dfe6f2;
+}
+
+.settings-tab--on {
+  color: #dbe6ff;
+  background-color: rgba(77, 124, 255, 0.12);
+  border-bottom-color: #6f9bff;
+  box-shadow: none;
+}
+
+.settings-dialog__body {
+  gap: 10px;
+  padding: 14px 16px 16px;
+  scrollbar-color: rgba(255, 255, 255, 0.2) transparent;
+}
+
+.settings-dialog__body::-webkit-scrollbar {
+  width: 8px;
+}
+
+.settings-dialog__body::-webkit-scrollbar-thumb {
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.16);
+}
+
+.settings-row {
+  color: #dfe6f2;
+  font-size: 12px;
+}
+
+.settings-dialog__note {
+  color: #8b96aa;
+  font-size: 10.5px;
+  line-height: 1.5;
+}
+
+.settings-file {
+  color: #8b96aa;
+}
+
+.settings-file__button {
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 8px;
+  background-image: none;
+  background-color: rgba(255, 255, 255, 0.06);
+  color: #eef1f7;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1);
+}
+
+.settings-file__button:hover:not(:disabled) {
+  border-color: rgba(255, 255, 255, 0.24);
+  background-color: rgba(255, 255, 255, 0.11);
+  color: #ffffff;
+}
+
+.settings-dialog__foot {
+  padding: 11px 16px;
+  border-top: 1px solid rgba(255, 255, 255, 0.09);
+  background-image: none;
+  background-color: rgba(0, 0, 0, 0.16);
+  box-shadow: none;
+}
+
+.settings-dialog__foot > button {
+  padding: 5px 12px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 8px;
+  background-image: none;
+  background-color: rgba(255, 255, 255, 0.045);
+  color: #c8d0de;
+  font-size: 11.5px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+.settings-dialog__foot > button:hover:not(:disabled) {
+  border-color: rgba(255, 255, 255, 0.22);
+  background-color: rgba(255, 255, 255, 0.09);
+  color: #ffffff;
+}
+
+.settings-dialog__remove {
+  border-color: rgba(255, 111, 123, 0.3);
+  background-color: rgba(255, 111, 123, 0.08);
+  color: #ff9ba4;
+}
+
+.settings-dialog__remove:hover:not(:disabled) {
+  border-color: rgba(255, 111, 123, 0.55);
+  background-color: rgba(255, 111, 123, 0.16);
+  color: #ffc2c7;
+}
+
+.settings-dialog__save {
+  border-color: rgba(130, 164, 255, 0.5);
+  background-image: linear-gradient(
+    180deg,
+    rgba(94, 138, 255, 0.95),
+    rgba(58, 98, 230, 0.95)
+  );
+  color: #ffffff;
+  font-weight: 600;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.32),
+    0 10px 24px -14px rgba(77, 124, 255, 0.95);
+}
+
+.settings-dialog__save:hover:not(:disabled) {
+  border-color: rgba(160, 188, 255, 0.7);
+  background-image: linear-gradient(
+    180deg,
+    rgba(114, 154, 255, 0.98),
+    rgba(72, 114, 244, 0.98)
+  );
+}
+
+.settings-dialog__save:disabled {
+  border-color: rgba(255, 255, 255, 0.1);
+  background-image: none;
+  background-color: transparent;
+  color: #6f7a8d;
+  box-shadow: none;
+}
+
+/* ---- the strip's own controls: `.indicators select` and `.indicators
+ * button` in the base layer carry an element as well as the class, which
+ * outranks a bare class, so the glass values are restated at the same
+ * weight or these two keep their old opaque fills */
+
+.indicators select,
+.indicators__select,
+.indicators button,
+.indicators__add,
+.indicators__reset {
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-top-color: rgba(255, 255, 255, 0.18);
+  border-radius: 8px;
+  background-image: none;
+  background-color: rgba(255, 255, 255, 0.055);
+  color: #dbe2ef;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.09);
+}
+
+.indicators select:hover,
+.indicators__select:hover,
+.indicators button:hover,
+.indicators__add:hover,
+.indicators__reset:hover {
+  border-color: rgba(255, 255, 255, 0.22);
+  background-image: none;
+  background-color: rgba(255, 255, 255, 0.09);
+  color: #eef3fb;
+}
+
+.indicators select:focus-visible,
+.indicators__select:focus-visible,
+.indicators button:focus-visible,
+.indicators__add:focus-visible,
+.indicators__reset:focus-visible {
+  outline: none;
+  border-color: rgba(112, 152, 255, 0.6);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.12),
+    0 0 0 2px rgba(77, 124, 255, 0.24);
+}
+
+/* ---- the settings sheet over the chart: the page cards get their lift
+ * from a white film on a near-black page, but this panel floats over the
+ * chart's own dark body, so the same film disappears. It carries a smoked
+ * slate of its own instead, and a brighter top edge, so it still reads as
+ * the same glass family as the cards either side of it */
+
+.settings-dialog {
+  border-color: rgba(255, 255, 255, 0.15);
+  border-top-color: rgba(255, 255, 255, 0.36);
+  background-image: linear-gradient(
+    158deg,
+    rgba(255, 255, 255, 0.1) 0%,
+    rgba(255, 255, 255, 0.028) 27%,
+    rgba(255, 255, 255, 0) 60%
+  );
+  background-color: rgba(46, 54, 71, 0.62);
+  background-blend-mode: normal;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.2),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.03),
+    0 0 0 1px rgba(255, 255, 255, 0.04),
+    0 60px 130px -50px rgba(0, 0, 0, 1),
+    0 16px 44px -18px rgba(0, 0, 0, 0.9);
+}
+
+.settings-dialog__head {
+  background-image: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.045),
+    rgba(255, 255, 255, 0)
+  );
+}
+
+.settings-dialog__foot {
+  background-color: rgba(6, 9, 14, 0.24);
+}
+
+/* ---- notes that close a glass card: the page's note stripe was built to
+ * end the old flat panel and is fully opaque, which cuts a dark band across
+ * the bottom of the card and squares off its corners. Inside a card it
+ * becomes the same smoked film as the rows above it. */
+
+.detail__bookwrap .watchlist__note,
+.sides .watchlist__note,
+.tape .watchlist__note {
+  margin: 0;
+  padding: 8px 12px 9px;
+  border-top: 1px solid rgba(255, 255, 255, 0.07);
+  border-radius: 0 0 7px 7px;
+  background-color: rgba(0, 0, 0, 0.28);
+  color: #8b96aa;
+}
+
+/* ================================================= 2027 · FOUR · calendar
+ * "This session (live)" was a sentence in a native menu: it named no date
+ * and could not answer "what about last Tuesday?". The bar now carries a
+ * calendar button that names the day on the plate and opens a month grid
+ * back to ten years, with only the days the service can draw selectable.
+ */
+
+.toolbar__session {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.toolbar__day {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 8px 0 9px;
+  border: 1px solid var(--hair);
+  border-radius: 7px;
+  background: var(--s-card);
+  color: var(--t-1);
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.toolbar__day:hover {
+  border-color: var(--hair-2);
+  background: var(--s-hover);
+}
+
+.toolbar__day--on {
+  border-color: rgba(112, 152, 255, 0.55);
+  background: rgba(77, 124, 255, 0.16);
+  color: #dbe4ff;
+  box-shadow: 0 0 0 3px rgba(77, 124, 255, 0.14);
+}
+
+.toolbar__day-icon {
+  color: var(--t-4);
+  font-size: 11px;
+}
+
+.toolbar__day--on .toolbar__day-icon {
+  color: #9fb8ff;
+}
+
+.cal {
+  position: absolute;
+  top: calc(100% + 9px);
+  right: 0;
+  z-index: 60;
+  width: 264px;
+  padding: 11px 11px 9px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-top-color: rgba(255, 255, 255, 0.3);
+  border-radius: 7px;
+  background-image: var(--glass-sheen);
+  background-color: rgba(10, 14, 21, 0.9);
+  background-blend-mode: overlay, normal;
+  -webkit-backdrop-filter: blur(26px) saturate(170%);
+  backdrop-filter: blur(26px) saturate(170%);
+  box-shadow:
+    var(--glass-rim),
+    0 26px 60px -22px rgba(0, 0, 0, 0.95),
+    0 6px 18px -8px rgba(0, 0, 0, 0.8);
+  color: var(--t-1);
+}
+
+.cal__head {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin-bottom: 6px;
+}
+
+.cal__month {
+  flex: 1 1 auto;
+  padding-left: 3px;
+  color: #eaeef7;
+  font-size: 12px;
+  font-weight: 650;
+  letter-spacing: 0.01em;
+}
+
+.cal__year {
+  height: 22px;
+  padding: 0 2px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--t-2);
+  font-family: var(--font-num);
+  font-size: 11.5px;
+  cursor: pointer;
+}
+
+.cal__year:hover {
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--t-1);
+}
+
+.cal__arrow {
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--t-2);
+  font-size: 14px;
+  line-height: 1;
+}
+
+.cal__arrow:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--t-1);
+}
+
+.cal__arrow:disabled {
+  opacity: 0.28;
+}
+
+.cal__week,
+.cal__grid {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 2px;
+}
+
+.cal__week {
+  margin-bottom: 3px;
+}
+
+.cal__weekday {
+  color: var(--t-4);
+  font-size: 8.5px;
+  font-weight: 750;
+  letter-spacing: 0.06em;
+  text-align: center;
+}
+
+.cal__pad {
+  height: 26px;
+}
+
+.cal__day {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 26px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--t-3);
+  font-family: var(--font-num);
+  font-size: 11px;
+}
+
+/* A day the service has no session for: shown, so the month keeps its
+ * shape, but plainly not a choice. */
+.cal__day--none {
+  color: #4b5361;
+  cursor: not-allowed;
+}
+
+.cal__day--stored {
+  border-color: rgba(255, 255, 255, 0.09);
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--t-1);
+}
+
+.cal__day--live {
+  border-color: rgba(52, 211, 153, 0.32);
+  background: rgba(52, 211, 153, 0.12);
+  color: #7cf0c6;
+}
+
+.cal__day--stored:hover,
+.cal__day--live:hover {
+  border-color: rgba(112, 152, 255, 0.6);
+  background: rgba(77, 124, 255, 0.2);
+  color: #ffffff;
+}
+
+.cal__day[aria-pressed="true"] {
+  border-color: rgba(112, 152, 255, 0.8);
+  background: rgba(77, 124, 255, 0.26);
+  color: #ffffff;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16);
+}
+
+.cal__num {
+  line-height: 1;
+}
+
+.cal__dot {
+  position: absolute;
+  bottom: 3px;
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  background: #34d399;
+}
+
+.cal__day {
+  position: relative;
+}
+
+.cal__foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 7px;
+  padding-top: 7px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.cal__latest {
+  height: 22px;
+  padding: 0 9px;
+  border: 1px solid var(--hair-2);
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--t-1);
+  font-size: 10.5px;
+}
+
+.cal__latest:hover {
+  border-color: rgba(112, 152, 255, 0.55);
+  background: rgba(77, 124, 255, 0.16);
+}
+
+.cal__count {
+  color: var(--t-4);
+  font-size: 9.5px;
+}
+
+/* ================================================= 2027 · FIVE · studies
+ * A study pane was an axis and some bars with nothing to say: no name, no
+ * unit, and an axis written as a price ("20,000,000.00"). Each pane now
+ * names itself at its top-left, TradingView's way, and the layer that holds
+ * those names is pointer-transparent so reading is unchanged.
+ */
+
+.tv-studies {
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.tv-study {
+  position: absolute;
+  left: 8px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  max-width: calc(100% - 90px);
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.6;
+  user-select: none;
+}
+
+.tv-study__tick {
+  width: 3px;
+  height: 11px;
+  margin-right: 6px;
+  border-radius: 2px;
+}
+
+.tv-study__title {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.tv-study__field {
+  margin-left: 10px;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.tv-study__field b {
+  margin-left: 3px;
+  font-weight: 600;
+}
+
+/* ---- the strip's chips: one case, one switch, and an off chip that is a
+ * quiet outline rather than a washed slab. */
+
+.indicators__title {
+  text-transform: none;
+  letter-spacing: 0.02em;
+  font-size: 10px;
+}
+
+/* `.indicators button` shouted every chip name and switch word; one sentence
+ * case is the rule here, so the strip's own buttons opt back out. */
+.indicators button {
+  text-transform: none;
+  letter-spacing: 0.02em;
+}
+
+.indicator__pane {
+  text-transform: none;
+  font-size: 8.5px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+}
+
+.indicator__toggle {
+  min-width: 40px;
+  font-size: 9.5px;
+  letter-spacing: 0.05em;
+  text-transform: none;
+}
+
+.indicator__toggle[aria-pressed="false"] {
+  border-color: rgba(255, 255, 255, 0.16);
+  background: transparent;
+  color: var(--t-4);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
+}
+
+.indicator__toggle[aria-pressed="false"]::before {
+  background: transparent;
+  box-shadow: inset 0 0 0 1px currentColor;
+  opacity: 0.45;
+}
+
+.indicator__toggle[aria-pressed="false"]:hover {
+  border-color: rgba(255, 255, 255, 0.26);
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--t-2);
+}
+
+.indicator.indicator--off {
+  border-style: dashed;
+  border-color: rgba(255, 255, 255, 0.09);
+  background: transparent;
+  box-shadow: none;
+}
+
+.indicator.indicator--off:hover {
+  border-color: rgba(255, 255, 255, 0.18);
+  background: rgba(255, 255, 255, 0.035);
+}
+
+.indicator--off .indicator__title {
+  color: var(--t-4);
+  font-weight: 500;
+}
+
+.indicator--off .indicator__icon {
+  color: var(--t-4);
+  opacity: 0.75;
+}
+
+.indicator--off .indicator__pane {
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--t-4);
+  opacity: 1;
+}
+
+/* ---- the same page, for anyone who has asked not to be blurred */
+
+@media (prefers-reduced-transparency: reduce) {
+  .detail__bookwrap,
+  .sides,
+  .sides__col,
+  .depth,
+  .settings-dialog,
+  .settings-haze {
+    background-color: rgba(14, 18, 26, 0.97);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+
+  .detail__bookwrap,
+  .sides,
+  .settings-dialog {
+    background-image: none;
+  }
+}
+
+/* ================================================= 2027 · SIX · one rhythm
+ * Five details that read as sloppiness without ever being measured, and one
+ * law behind each of them.
+ *
+ * 1. The top bar ended where it liked. Its gutter was 10px while the body's
+ *    was 8px, so the calendar tile stood 2px short of the panes' right edge
+ *    and the logo 2px inside their left one.
+ * 2. The brand cell carried 2px + 8px of its own padding, so the logo sat
+ *    18px from the divider while the symbol pill sat 10px from it on the
+ *    other side. With no padding the divider's own 10px margin is the only
+ *    gap, and it is the same on both sides: logo | 10px | rule | 10px | name.
+ * 3. The three right-hand tiles were three controls: a 28px calendar on the
+ *    card fill, two 32px icon buttons on the frosted one, radii of 7 and 8.
+ *    They are now one tile - 32px, radius 8, one fill, one rim - with three
+ *    different labels.
+ * 4. A chip was a capsule inside a capsule. The switch was 28px tall in a
+ *    26px box carrying its own border, fill and glow, and the x carried
+ *    another fill on top of that, so both spilled through the pill's edge.
+ *    One flat 26px line now holds the swatch, the name, the switch word and
+ *    the x, and nothing inside the chip is taller than the chip.
+ *
+ * `.indicators button` is one class more specific than the chip's own parts,
+ * which is how the 28px / 10px control shape kept winning; the rules below
+ * are qualified with `.indicators` for exactly that reason.
+ */
+
+/* 1 ---- the bar and the body share one gutter */
+
+.toolbar {
+  padding: 0 8px;
+}
+
+/* 2 ---- the brand cell is the mark itself */
+
+.toolbar__brand {
+  padding: 0;
+}
+
+/* 3 ---- one tile, three labels */
+
+.toolbar__symbol {
+  height: 32px;
+}
+
+.toolbar__cell--end {
+  gap: 6px;
+}
+
+.toolbar__day {
+  height: 32px;
+  padding: 0 9px 0 10px;
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  border-radius: 8px;
+  background-image: none;
+  background-color: rgba(255, 255, 255, 0.045);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1);
+  color: var(--t-1);
+}
+
+.toolbar__day:hover {
+  border-color: rgba(255, 255, 255, 0.2);
+  background-color: rgba(255, 255, 255, 0.095);
+}
+
+.toolbar__day--on {
+  border-color: rgba(112, 152, 255, 0.55);
+  background-color: rgba(77, 124, 255, 0.18);
+  color: #dbe4ff;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
+}
+
+/* 4 ---- one flat capsule per study */
+
+.indicators .indicator {
+  gap: 6px;
+  height: 28px;
+  padding: 0 3px 0 8px;
+  border-radius: 999px;
+}
+
+.indicators .indicator__title {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  line-height: 1;
+}
+
+.indicators .indicator__title:hover {
+  background: none;
+  color: #ffffff;
+}
+
+.indicator__pane {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: var(--t-4);
+  font-size: 8.5px;
+  letter-spacing: 0.06em;
+}
+
+/* without its own fill the label needs a mark, or "Volume Delta" and "Pane"
+ * run together as one word */
+.indicators .indicator__pane::before {
+  content: "\00b7";
+  margin-right: 3px;
+  opacity: 0.7;
+}
+
+/* the switch is a word in the capsule, not a second capsule in the first;
+ * its dot is gone, because the chip's own swatch already carries the colour */
+.indicators .indicator__toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: auto;
+  min-width: 0;
+  height: 18px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  box-shadow: none;
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  line-height: 1;
+}
+
+.indicator__toggle::before {
+  content: none;
+  display: none;
+}
+
+.indicator__toggle[aria-pressed="true"] {
+  border: 0;
+  background: rgba(52, 211, 153, 0.14);
+  color: #5cf5bc;
+  box-shadow: none;
+}
+
+.indicator__toggle[aria-pressed="true"]:hover {
+  background: rgba(52, 211, 153, 0.22);
+  color: #8dffd3;
+}
+
+.indicator__toggle[aria-pressed="false"] {
+  border: 0;
+  background: transparent;
+  color: var(--t-4);
+  box-shadow: none;
+}
+
+.indicator__toggle[aria-pressed="false"]:hover {
+  border: 0;
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--t-2);
+}
+
+/* an off study is still the same capsule, not a dashed ghost of one, and its
+ * Pane label is a word rather than a filled badge */
+.indicators .indicator.indicator--off {
+  border-style: solid;
+  border-color: rgba(255, 255, 255, 0.06);
+  background: rgba(255, 255, 255, 0.022);
+}
+
+.indicators .indicator.indicator--off:hover {
+  border-color: rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.045);
+}
+
+.indicators .indicator--off .indicator__pane {
+  background: none;
+}
+
+/* the x keeps a 20px hit area and no fill of its own, so the pill's round end
+ * stays the only shape at the edge of the chip */
+.indicators .indicator__icon {
+  width: 20px;
+  min-width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  font-size: 11px;
+}
+
+.indicators .indicator__icon:hover {
+  background: rgba(255, 255, 255, 0.09);
+  color: var(--t-1);
 }

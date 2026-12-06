@@ -62,10 +62,10 @@ describe("the opening chart", () => {
 });
 describe("how much history a rung asks for", () => {
   it("the limit still fits the bars the rung draws", () => {
-    expect(limitFor("1h")).toBe(3_400);
+    expect(limitFor("1h")).toBe(8_000);
     // Intraday charts use captured intraday bars only. Daily EOD history is a
     // different grain and belongs on the 1D chart.
-    expect(limitFor("1m")).toBe(8_000);
-    expect(limitFor("5m")).toBe(4_800);
+    expect(limitFor("1m")).toBe(15_000);
+    expect(limitFor("5m")).toBe(9_000);
   });
 });

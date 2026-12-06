@@ -6,8 +6,133 @@ versioned separately and only moves when a client can observe a difference.
 
 ## Unreleased
 
+**Changed**
+
+- The strip under the chart is the market state and the clock, nothing else.
+  The recorder id, next open, symbol, timeframe, session, bar count, stored
+  history, day count, gap count and newest stamp are gone from it, and so is
+  the button that unfolded them; a `MARKET CLOSED` chip with the time is the
+  whole footer, apart from a fetch failure, which still has to be visible.
+- `PREV` reads before `OPEN` in the instrument header, so the row runs
+  previous close, open, high, low, volume.
+- The old canvas renderer (`web/src/chart/render.ts`), the per-day candle
+  counter (`chart/dayCounts.ts` and its test) and `tools/warm_index_cache.py`
+  had no caller left and are deleted, along with `SymbolPicker.tsx`,
+  `NotesPanel.tsx` and their `.picker__field` and `.notes` rules; the web
+  README no longer documents a renderer that is not there.
+- The instrument header carries no day-range bar of its own any more; the one
+  in the detail card is the only place a day's range is drawn, so the chart
+  keeps its vertical room.
+- The top bar and the body share one 8px gutter, the brand cell has no side
+  padding so the divider sits 10px from the mark and 10px from the scrip pill,
+  and the calendar and the two icon buttons are one 32px tile with one radius.
+- An indicator capsule is one flat line - swatch, name, `Pane`, the on/off
+  word and the x - instead of a bordered switch and a filled x inside it, and
+  an off study is the same capsule at lower contrast rather than a dashed one.
+- `Volume Delta` is a catalogue preset again next to `REHAN1`, whose Pine
+  source seeds every fresh indicator set, so a Reset still ends with both.
+
+- The official mark is the new `CoR.png`; the README, browser tab, toolbar and
+  Desktop shortcut all derive from that one image. The README loads it from
+  `assets/charts-of-rehan-official.png`, a fresh path, so a cached copy of the
+  old picture cannot survive.
+- `KMIALLSHR` is no longer a chart. Its member scrips remain the universe and
+  `KSE100` is the only index the catalogue, the warmer and the toolbar serve.
+- The tracked 313-name `src/data/universe_kmiall.json` is restored, and the
+  live tape, archive and daily-store branches all filter against it, so a
+  bond, ETF or month future can no longer appear as a chart. Restoring the
+  file also lets the recorder subscribe on a fresh checkout.
+- The session-break fill is gone from the toolbar, and the chart never asks for
+  synthetic flat buckets; a missing bucket stays whitespace.
+- A weekend or holiday boot opens the newest stored session, so the archive is
+  usable without picking a day by hand.
+
 **Fixed**
 
+- A chart no longer takes seconds to draw after a reload. Boot fetched a
+  40-session `1m` span it then threw away, and the client retried that
+  abandoned request, so the first real series queued behind a second one.
+  The span is gone, an aborted request is no longer retried, and the first
+  bars request waits until boot has settled the rung and the day.
+- The change pill on the instrument header sits level with the big price
+  instead of hanging about six pixels lower; the quote row is centred.
+- `Volume Delta` draws on daily, weekly and monthly charts instead of only on
+  intraday ones: the per-bar signed-volume fallback already existed, but a
+  calendar-rung guard removed the pane before it could use it.
+- A `1D` chart no longer reports an exchange closure week as missing data. The
+  hole note counted calendar days, so the eleven days around the 2021 Eid
+  closures (six sessions the market never held) were announced as a stretch
+  of missing history while a real hole spanned months. It now counts weekday
+  sessions with no stored row and needs more than eight of them in a row, so a
+  holiday reads as a closure and a genuine gap is still named with its own
+  dates.
+- An intraday rung no longer opens at whatever minute the recorder happened to
+  connect. The exchange's own intraday print series
+  (`/timeseries/int/SYMBOL`, read with the page's signed key) holds the whole
+  current session from the 09:30 opening auction, so a chart of one symbol
+  fills every minute its recording does not hold: `1m` through `4h` now start
+  at the real 09:32 open (PRL 23 Nov: open 81.01, not the recorder's 10:43
+  price), and the tape's "started late" caveats are dropped for a symbol
+  whose morning has been filled because they would no longer be true. The
+  bulk catalogue never triggers a request per scrip; a chart of one symbol
+  pays one read, reused for a minute.
+- A `1D`/`1W`/`1M` chart no longer draws the volume-delta study. The split is
+  minutes inside one session, and asking for it on a decade handed the study
+  an empty pane with a meaningless `+100,000,000 / -100,000,000` axis under
+  the candles. The study is now intraday only.
+- The watch pane no longer prints every traded scrip's buy, sell, unclear,
+  delta and total in a second table under the reader's own watchlist. A chart
+  is one symbol: the detail card, the order book and the live prints already
+  describe it, and the market-wide table put fifteen other names' volume on
+  screen that nobody asked to watch.
+- An intraday rung no longer borrows the daily store on its own. With no
+  captured session stored, `1m` through `4h` used to answer with up to 2,600
+  daily candles labelled as that rung's bars, so every timeframe drew the same
+  decade and one candle meant a day in one stretch and an hour in another. The
+  daily history is now added only when the caller asks for it with `backfill`;
+  without it the rung returns an empty series whose note says the recorder
+  banks a session from the minute it connects.
+- A `1W` or `1M` chart no longer claims its series ends at the newest bar's
+  stamp. A calendar bar is stamped where its group opens, at the first session
+  in it, so a November bar stamped `2026-11-02` was reported as data that
+  stopped on 2 November while it actually carried today's price. The weekly
+  and monthly notes now say what that stamp is.
+- A hidden tab no longer throws the chart away. The fetch effect cleared the
+  series and the metadata on every re-run, so a brief switch to another tab
+  left the plate empty and the status reading `BARS 0` / `MARKET unknown`
+  with no way back but a reload. Bars are now cleared only when the symbol,
+  session or resolution actually changes.
+- A short series is no longer stretched across the whole plate. One `1h`
+  candle was drawn a hundred pixels wide with a matching volume block, which
+  reads as a broken chart rather than as one hour; bars keep a readable
+  width and the hours the recorder never saw stay empty.
+- A `1D`/`1W`/`1M` chart names the session's date and nothing else. The daily
+  store stamps a row at Karachi noon so it sorts inside its own date, and the
+  readouts were printing that noon as a trading time: the crosshair legend,
+  the crosshair axis label and the status bar now say `20 Nov 2026` instead of
+  `20 Nov 12:00`. A daily-grain context row behind an intraday rung keeps its
+  clock only where the bar is that rung's own interval.
+- A session served only from the daily store no longer reports the noon stamp
+  as its first and last print, so the watchlist detail shows `-` there instead
+  of a midday trade that never happened.
+- A daily chart that is missing stored sessions names the widest hole in its
+  notes (`the stored daily history jumps from … to …`), so a step across
+  unrecorded years is not read as a price move the market made.
+- The Desktop shortcut's target, working directory and icon now name the
+  nested repository instead of its outer folder. Windows had drawn a generic
+  page icon because both the launcher and the `.ico` path were missing, and
+  the shortcut could not find `start-charts.cmd`.
+- A changed symbol or session clears the order-book plate immediately, so one
+  stock's bid and ask can never sit under another name while the next answer
+  loads.
+- The daily store's catalogue is narrowed to the exchange's KMIALLSHR
+  membership (cached in `data/universe/`), so a weekend list is 313 stocks
+  rather than bonds and month futures.
+- A daily-only session now carries each stock's total volume in the watchlist
+  and the session table; the side counts stay dashes because a daily row has
+  no buy/sell split.
+- An exchange daily row with an inconsistent high is skipped for that symbol
+  and day instead of taking the whole catalogue down.
 - The KSE100 and KMIALLSHR charts served an equal-weight proxy rebased to
   1000 where the exchange's own level was banked in every capture. The
   index frames the read-only recorder banks (EXS-FEED, measured on the real
@@ -19,9 +144,22 @@ versioned separately and only moves when a client can observe a difference.
 - `tools/sanitize.py --fix` crashed on its own Windows-user-path rewrite
   (a `\U` escape in the replacement template); it rewrites through a lambda
   now.
+- Every read the chart makes now goes out through `charts/fetch.py`, a reader
+  built on the standard library alone. The new intraday, scrip-trade and
+  portal modules had reached for `requests`, which this backend installs
+  nothing for on purpose: on a machine with only Python the first read raised
+  `ModuleNotFoundError` and a session answered with no bars at all. A source
+  that cannot be reached is now its own refusal (`UpstreamError.CONNECTION`),
+  so a retry and a note carry it instead of a 500.
 
 **Added**
 
+- `charts.psx_intraday`, the exchange's current-session print series as
+  one-minute bars, with a `sweep` command that banks a whole session into the
+  archive. The service runs that sweep once per session, after the close, in
+  the existing maintenance pass; the portal resets its intraday series at
+  every open, so this is the only moment a day can be stored with its opening
+  auction and every minute the recorder did not see.
 - The full charting ladder: `1s`, `10s`, `1m`, `5m`, `10m`, `15m`, `30m`, `1h`,
   `4h`, `1D`, `1W`, `1M`, measured and folded under the PSX session law.
 - `KSE100` and `KMIALLSHR` as computed, clearly labelled session-breadth

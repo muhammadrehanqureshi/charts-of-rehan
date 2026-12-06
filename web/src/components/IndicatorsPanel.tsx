@@ -16,7 +16,7 @@ import { useMemo, useState } from "react";
 
 import type { IndicatorController } from "../hooks/useIndicators";
 import { FormulaError, validateFormula } from "../indicators/expression";
-import { DEFINITIONS, definitionFor } from "../indicators/registry";
+import { DEFINITIONS, PRESETS, definitionFor } from "../indicators/registry";
 import type { IndicatorSpec } from "../indicators/types";
 
 export interface IndicatorsPanelProps {
@@ -44,8 +44,15 @@ function formulaError(spec: IndicatorSpec): string | null {
 export function IndicatorsPanel(
   { controller, onOpen }: IndicatorsPanelProps,
 ) {
-  const { specs, add, remove, toggle, setColor, reset } = controller;
+  const { specs, add, addPreset, remove, toggle, setColor, reset } = controller;
   const [adding, setAdding] = useState("ema");
+  const addChoice = (choice: string) => {
+    if (choice.startsWith("preset:")) {
+      addPreset(choice.slice("preset:".length));
+      return;
+    }
+    add(choice);
+  };
 
   const errors = useMemo(() => {
     const map = new Map<string, string>();
@@ -59,16 +66,21 @@ export function IndicatorsPanel(
   }, [specs]);
 
   return (
-    <section className="indicators" aria-label="indicators">
+    <section className="indicators" aria-label="Indicators">
       <div className="indicators__head">
         <h2 className="indicators__title">Indicators</h2>
-        <label className="visually-hidden" htmlFor="indicator-type">indicator type</label>
+        <label className="visually-hidden" htmlFor="indicator-type">Indicator type</label>
         <select
           id="indicator-type"
           className="indicators__select"
           value={adding}
           onChange={(event) => setAdding(event.target.value)}
         >
+          {PRESETS.map((preset) => (
+            <option key={preset.id} value={`preset:${preset.id}`}>
+              {preset.label}
+            </option>
+          ))}
           {DEFINITIONS.map((definition) => (
             <option key={definition.type} value={definition.type}>
               {definition.label}
@@ -78,15 +90,15 @@ export function IndicatorsPanel(
         <button
           type="button"
           className="indicators__add"
-          onClick={() => add(adding)}
+          onClick={() => addChoice(adding)}
         >
-          add
+          Add
         </button>
-        <span className="indicators__count" title="indicators on this chart">
+        <span className="indicators__count" title="Indicators on this chart">
           {specs.length}
         </span>
         <button type="button" className="indicators__reset" onClick={reset}>
-          reset
+          Reset
         </button>
       </div>
 
@@ -104,7 +116,7 @@ export function IndicatorsPanel(
               return (
                 <li key={spec.id} className="indicator indicator--broken">
                   <span>{spec.type} is unknown to this build.</span>
-                  <button type="button" onClick={() => remove(spec.id)}>remove</button>
+                  <button type="button" onClick={() => remove(spec.id)}>Remove</button>
                 </li>
               );
             }
@@ -132,28 +144,30 @@ export function IndicatorsPanel(
                 <button
                   type="button"
                   className="indicator__title"
-                  title={error ?? `${definition.description} - open the settings`}
+                  title={error
+                    ?? `${definition.description} - open the settings`}
                   onClick={() => onOpen?.(spec.id)}
                 >
                   {shown}
                   {spec.placement === "pane" ? (
-                    <span className="indicator__pane" aria-hidden="true">pane</span>
+                    <span className="indicator__pane" aria-hidden="true">Pane</span>
                   ) : null}
                 </button>
                 <button
                   type="button"
-                  className="indicator__icon"
+                  className="indicator__toggle"
                   aria-pressed={spec.visible}
-                  title={spec.visible ? "Hide this indicator" : "Show this indicator"}
+                  title={spec.visible
+                    ? "Hide this indicator" : "Show this indicator"}
                   onClick={() => toggle(spec.id)}
                 >
-                  {spec.visible ? "on" : "off"}
+                  {spec.visible ? "On" : "Off"}
                 </button>
                 <button
                   type="button"
                   className="indicator__icon"
-                  aria-label={`remove ${shown}`}
-                  title={`remove ${shown}`}
+                  aria-label={`Remove ${shown}`}
+                  title={`Remove ${shown}`}
                   onClick={() => remove(spec.id)}
                 >
                   ×

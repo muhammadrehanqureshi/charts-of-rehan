@@ -1,15 +1,16 @@
 /**
- * The footer chip must describe the market, not the socket.
+ * The footer chip must describe the venue, not the socket.
  *
  * A live stream stays connected after the exchange closes; the chip used to
- * read LIVE beside MARKET CLOSED on the same row. These are the four states a
- * reader can actually meet.
+ * read LIVE beside MARKET CLOSED on the same row, and the row around it grew
+ * to a dozen columns of provenance nobody reads at a glance. The footer now
+ * carries the one state a trader looks down for: open, or closed.
  */
 
 import { describe, expect, it } from "vitest";
 
 import type { MarketContext } from "../api/types";
-import { stateChip } from "./StatusBar";
+import { marketChip } from "./StatusBar";
 
 function market(phase: string, tradingDay: boolean): MarketContext {
   return {
@@ -23,26 +24,24 @@ function market(phase: string, tradingDay: boolean): MarketContext {
   } as MarketContext;
 }
 
-describe("the footer state chip", () => {
+describe("the footer market chip", () => {
   it("says the market is closed, not live, on a closed Sunday", () => {
-    expect(stateChip("live", market("CLOSED", false)))
-      .toEqual({ text: "market closed", tone: "closed" });
+    expect(marketChip(market("CLOSED", false)))
+      .toEqual({ text: "Market closed", tone: "closed" });
   });
 
-  it("says live only while the exchange is open", () => {
-    expect(stateChip("live", market("OPEN", true)))
-      .toEqual({ text: "live", tone: "live" });
+  it("says so through the whole band while the venue is open", () => {
+    expect(marketChip(market("OPEN", true)))
+      .toEqual({ text: "Market open", tone: "live" });
+    expect(marketChip(market("trading", true)))
+      .toEqual({ text: "Market open", tone: "live" });
   });
 
-  it("keeps the socket's own state when the stream is not live", () => {
-    expect(stateChip("connecting", null).text).toBe("connecting");
-    expect(stateChip("reconnecting", market("CLOSED", false)).text)
-      .toBe("reconnecting");
-    expect(stateChip("snapshot", market("CLOSED", false)).text)
-      .toBe("finished session");
+  it("does not call a pre-open band an open market", () => {
+    expect(marketChip(market("PRE_OPEN", true)).text).toBe("Market closed");
   });
 
-  it("names a pre-open phase instead of claiming live data", () => {
-    expect(stateChip("live", market("PRE_OPEN", true)).text).toBe("pre-open");
+  it("says unknown before the service has answered", () => {
+    expect(marketChip(null)).toEqual({ text: "Market unknown", tone: "loading" });
   });
 });
