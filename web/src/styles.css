@@ -2990,11 +2990,13 @@ body {
 .iq {
   display: grid;
   grid-template-columns: minmax(96px, auto) minmax(150px, auto) minmax(0, 1fr);
-  /* Everything in the strip sits on one line at the bottom: the scrip and
-     its PSX chip, the price with its move, and the session's own numbers.
-     Centring the columns instead floated the quote level with the ticker
-     and left the PSX chip alone underneath it. */
+  /* One baseline for the whole strip: the scrip, its PSX chip, the session
+     state, the price with its move, and the session's own numbers all sit on
+     the same line. `end` lines the boxes up, which leaves a 26px price and a
+     9px caption hanging at different heights; `last baseline` lines the text
+     itself up, whatever each column's own type size is. */
   align-items: end;
+  align-items: last baseline;
   gap: 0 26px;
   padding: 9px 16px 10px;
   border-bottom: 1px solid var(--line);
@@ -3007,9 +3009,13 @@ body {
 /* who */
 
 .iq__id {
+  /* The scrip, its exchange chip and the session state are one line, so the
+     strip's baseline is the scrip's own, not a column bottom. */
   display: flex;
-  flex-direction: column;
-  gap: 3px;
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 8px;
   min-width: 0;
 }
 
@@ -3028,7 +3034,7 @@ body {
 
 .iq__meta {
   display: flex;
-  align-items: center;
+  align-items: baseline;
   gap: 6px;
   min-width: 0;
 }
@@ -3130,7 +3136,7 @@ body {
 
 .iq__stats {
   display: flex;
-  align-items: stretch;
+  align-items: baseline;
   justify-content: flex-end;
   gap: 0;
   margin: 0;
@@ -3139,9 +3145,14 @@ body {
 }
 
 .iq__stats > div {
+  /* The caption and its number are one line, so every character in the strip
+     - scrip, chip, session state, price, move and all five session numbers -
+     stands on the same baseline. A caption row above the numbers put eight
+     characters off the line the rest of the strip was drawn on. */
   display: flex;
-  flex-direction: column;
-  gap: 2px;
+  flex-direction: row;
+  align-items: baseline;
+  gap: 4px;
   flex: 0 1 auto;
   min-width: 0;
   padding: 0 12px;
@@ -3179,6 +3190,16 @@ body {
   .iq {
     grid-template-columns: minmax(88px, auto) minmax(140px, auto) minmax(0, 1fr);
     gap: 0 18px;
+  }
+}
+
+/* Five caption-and-number pairs on one line need the strip's own width; kept
+ * in the third column they shrank into the quote beside them. */
+@media (max-width: 1400px) {
+  .iq__stats {
+    grid-column: 1 / -1;
+    flex-wrap: wrap;
+    row-gap: 4px;
   }
 }
 

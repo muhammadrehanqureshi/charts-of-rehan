@@ -67,8 +67,11 @@ versioned separately and only moves when a client can observe a difference.
   abandoned request, so the first real series queued behind a second one.
   The span is gone, an aborted request is no longer retried, and the first
   bars request waits until boot has settled the rung and the day.
-- The change pill on the instrument header shares the big price's baseline:
-  the badge's own text sits where `79.75` sits, not hanging under it.
+- The instrument strip is one baseline: the scrip, its PSX chip, the session
+  state, the price, the move badge and all five session numbers stand on the
+  same line, and each session number's caption sits beside it instead of
+  stacked above it. The grid aligns the columns' last baselines, so a 27px
+  price and an 8px caption line up exactly rather than at their box bottoms.
 - A decade's year labels sit on the session each year opens on, so the gaps
   between `2020` and `2021` match the gap between `2023` and `2024`. The
   engine's own ticks are a one-minute-per-bar grid whose phase drifts against
