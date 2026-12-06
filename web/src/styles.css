@@ -2989,7 +2989,11 @@ body {
 .iq {
   display: grid;
   grid-template-columns: minmax(96px, auto) minmax(150px, auto) minmax(0, 1fr);
-  align-items: center;
+  /* Everything in the strip sits on one line at the bottom: the scrip and
+     its PSX chip, the price with its move, and the session's own numbers.
+     Centring the columns instead floated the quote level with the ticker
+     and left the PSX chip alone underneath it. */
+  align-items: end;
   gap: 0 26px;
   padding: 9px 16px 10px;
   border-bottom: 1px solid var(--line);
@@ -3057,7 +3061,8 @@ body {
 
 .iq__quote {
   display: flex;
-  align-items: center;
+  /* The move rides the price's own baseline rather than the middle of it. */
+  align-items: end;
   gap: 9px;
   min-width: 0;
 }
@@ -5227,7 +5232,6 @@ body::before {
 
 .toolbar__chip,
 .toolbar__menu,
-.toolbar__session,
 .indicator__toggle,
 .indicator__icon,
 .wrow__remove,

@@ -46,6 +46,16 @@ versioned separately and only moves when a client can observe a difference.
   synthetic flat buckets; a missing bucket stays whitespace.
 - A weekend or holiday boot opens the newest stored session, so the archive is
   usable without picking a day by hand.
+- The day chip beside the reload and settings icons is one rounded tile. Its
+  wrapper was still in the list of frosted controls, so it painted a blue
+  wash and a hairline ring with square corners around the rounded button:
+  two boxes, two corners. The wrapper now draws nothing, and the chip, the
+  two icons, the two menus and the scrip pill are the same 32px tile with
+  the same 8px radius.
+- The price and its move in the instrument header sit on the PSX chip's
+  line rather than level with the ticker above it. The strip's columns end
+  at one line, so the scrip, its chip, the quote and the session's own
+  numbers share a baseline.
 
 **Fixed**
 
