@@ -48,6 +48,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
+from charts import fetch  # noqa: E402
 from charts.contract import Bar, ContractError  # noqa: E402
 from src.data import sessions as law  # noqa: E402
 from charts.ratelimit import (  # noqa: E402
@@ -168,11 +169,8 @@ def request_key(session=None, *, symbol: str = "OGDC") -> str:
     key is an upstream change, not a retry.
     """
     if session is None:
-        import requests
-
-        session = requests.Session()
-        session.headers.update({
-            "user-agent": ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+        session = fetch.Session(headers={
+            "User-Agent": ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
                            "AppleWebKit/537.36 (KHTML, like Gecko) "
                            "Chrome/124.0 Safari/537.36"),
         })
@@ -200,11 +198,8 @@ def fetch_day(day: date, *, session=None, key: str | None = None,
     is the one credential that can silently expire.
     """
     if session is None:
-        import requests
-
-        session = requests.Session()
-        session.headers.update({
-            "user-agent": ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+        session = fetch.Session(headers={
+            "User-Agent": ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
                            "AppleWebKit/537.36 (KHTML, like Gecko) "
                            "Chrome/124.0 Safari/537.36"),
         })
@@ -491,11 +486,8 @@ def backfill(store: EodStore, *, session=None, key: str | None = None,
     interrupted run resumes without re-reading anything it got.
     """
     if session is None:
-        import requests
-
-        session = requests.Session()
-        session.headers.update({
-            "user-agent": ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+        session = fetch.Session(headers={
+            "User-Agent": ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
                            "AppleWebKit/537.36 (KHTML, like Gecko) "
                            "Chrome/124.0 Safari/537.36"),
         })

@@ -144,6 +144,13 @@ versioned separately and only moves when a client can observe a difference.
 - `tools/sanitize.py --fix` crashed on its own Windows-user-path rewrite
   (a `\U` escape in the replacement template); it rewrites through a lambda
   now.
+- Every read the chart makes now goes out through `charts/fetch.py`, a reader
+  built on the standard library alone. The new intraday, scrip-trade and
+  portal modules had reached for `requests`, which this backend installs
+  nothing for on purpose: on a machine with only Python the first read raised
+  `ModuleNotFoundError` and a session answered with no bars at all. A source
+  that cannot be reached is now its own refusal (`UpstreamError.CONNECTION`),
+  so a retry and a note carry it instead of a 500.
 
 **Added**
 

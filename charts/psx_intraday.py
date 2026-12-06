@@ -51,6 +51,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
+from charts import fetch  # noqa: E402
 from charts.archive import DEFAULT_ARCHIVE_DIR, SessionArchive  # noqa: E402
 from charts.contract import Bar  # noqa: E402
 from charts.eod import request_key  # noqa: E402
@@ -78,20 +79,32 @@ _PRINTS = threading.Lock()
 _SESSION = None
 
 
-def _http():
-    """One requests session for the process, so connections are reused."""
+def _http() -> fetch.Session:
+    """One standard-library reader for the process, so the pool is reused."""
     global _SESSION
     with _PRINTS:
         if _SESSION is None:
-            import requests
-
-            _SESSION = requests.Session()
-            _SESSION.headers.update({
-                "user-agent": ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+            _SESSION = fetch.Session(headers={
+                "User-Agent": ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
                                "AppleWebKit/537.36 (KHTML, like Gecko) "
                                "Chrome/124.0 Safari/537.36"),
             })
         return _SESSION
+
+
+def _signed_key(http) -> str:
+    """The portal's signed request key, read as one upstream read.
+
+    The company page is a source like any other: when it cannot be reached
+    that is a connection failure the caller retries and reports, not an
+    ``OSError`` escaping the chart as a server error.
+    """
+    try:
+        return request_key(http)
+    except fetch.Transport as exc:
+        raise UpstreamError(
+            UpstreamError.CONNECTION,
+            f"the portal company page did not answer ({exc})") from exc
 
 
 def _number(value) -> float | None:
@@ -130,7 +143,7 @@ def fetch_prints(symbol: str, *, key: str | None = None,
         raise UpstreamError(UpstreamError.EMPTY_ACK, "no symbol asked for")
     http = _http()
     if key is None:
-        key = request_key(http)
+        key = _signed_key(http)
     url = PRINTS_URL.format(symbol=wanted)
     headers = {
         "X-Req-Id": key,
@@ -139,16 +152,25 @@ def fetch_prints(symbol: str, *, key: str | None = None,
         "Referer": COMPANY_URL.format(symbol=wanted),
     }
 
+    def read():
+        """One GET, with an unreachable source named as the source's fault."""
+        try:
+            return http.get(url, headers=headers, timeout=(5, 25))
+        except fetch.Transport as exc:
+            raise UpstreamError(
+                UpstreamError.CONNECTION,
+                f"{wanted}: the intraday route did not answer ({exc})") from exc
+
     def call():
         nonlocal key
         wait = BUCKET.acquire()
         if wait:
             time.sleep(wait)
-        response = http.get(url, headers=headers, timeout=(5, 25))
+        response = read()
         if response.status_code == 404:
-            key = request_key(http)
+            key = _signed_key(http)
             headers["X-Req-Id"] = key
-            response = http.get(url, headers=headers, timeout=(5, 25))
+            response = read()
         if response.status_code >= 400:
             raise UpstreamError(
                 UpstreamError.HTTP_ERROR,

@@ -57,6 +57,7 @@ if str(ROOT) not in sys.path:
 from charts.archive import DEFAULT_ARCHIVE_DIR, SessionArchive  # noqa: E402
 from charts.contract import Bar  # noqa: E402
 from charts.eod import decade_start  # noqa: E402
+from charts import fetch  # noqa: E402
 from charts.resolutions import expected_minutes_for  # noqa: E402
 from src.data import sessions as law  # noqa: E402
 
@@ -84,15 +85,12 @@ _SESSION = None
 _LOCK = threading.Lock()
 
 
-def _http():
-    """One requests session for the process, in the chart page's own shape."""
+def _http() -> fetch.Session:
+    """One standard-library reader for the process, in the page's own shape."""
     global _SESSION
     with _LOCK:
         if _SESSION is None:
-            import requests
-
-            _SESSION = requests.Session()
-            _SESSION.headers.update({
+            _SESSION = fetch.Session(headers={
                 "User-Agent": USER_AGENT,
                 "Accept": "application/json,text/plain,*/*",
                 "Accept-Language": "en-US,en;q=0.9",
@@ -104,8 +102,6 @@ def _http():
 def _get(symbol: str, start: int, end: int,
          resolution: int = RESOLUTION) -> dict:
     """One window's payload, retried on transport, 429 and 5xx."""
-    import requests
-
     http = _http()
     url = BASE_URL + HISTORY_PATH
     last = ""
@@ -115,7 +111,7 @@ def _get(symbol: str, start: int, end: int,
                 "symbol": symbol, "resolution": str(resolution),
                 "from": int(start), "to": int(end),
             }, timeout=TIMEOUT_SECONDS)
-        except requests.RequestException as exc:
+        except fetch.Transport as exc:
             last = f"{type(exc).__name__}: {exc}"
         else:
             if answer.status_code == 200:
