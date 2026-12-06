@@ -54,6 +54,13 @@ export function IndicatorsPanel(
     add(choice);
   };
 
+  // The owner's own studies sit at the foot of the list, after every general
+  // study: REHAN1 is a preset, REHAN2 a catalogue entry, and both belong
+  // together rather than one at each end of the dropdown.
+  const isRehan = (label: string): boolean => /^REHAN/i.test(label);
+  const others = DEFINITIONS.filter((item) => !isRehan(item.label));
+  const rehanStudies = DEFINITIONS.filter((item) => isRehan(item.label));
+
   const errors = useMemo(() => {
     const map = new Map<string, string>();
     for (const spec of specs) {
@@ -76,12 +83,17 @@ export function IndicatorsPanel(
           value={adding}
           onChange={(event) => setAdding(event.target.value)}
         >
+          {others.map((definition) => (
+            <option key={definition.type} value={definition.type}>
+              {definition.label}
+            </option>
+          ))}
           {PRESETS.map((preset) => (
             <option key={preset.id} value={`preset:${preset.id}`}>
               {preset.label}
             </option>
           ))}
-          {DEFINITIONS.map((definition) => (
+          {rehanStudies.map((definition) => (
             <option key={definition.type} value={definition.type}>
               {definition.label}
             </option>

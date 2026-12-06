@@ -46,6 +46,38 @@ export function karachiDayText(ms: number): string {
     .slice(0, 10);
 }
 
+/** The Karachi calendar year of an instant, `YYYY`, or "" if unusable. */
+export function karachiYearText(ms: number): string {
+  return karachiDayText(ms).slice(0, 4);
+}
+
+/**
+ * The bar each Karachi year opens on.
+ *
+ * A decade's axis is packed at one minute of presentation time per session,
+ * so the engine's own tick marks sit on a fixed minute grid whose phase drifts
+ * against the calendar: printing the year on the first tick inside it put
+ * "2020" in February and "2021" in October, and the gaps between the labels
+ * came out uneven by a whole year in places. Anchoring every label to the
+ * session the year actually starts on keeps those gaps equal, because the
+ * store holds about the same number of sessions in each year.
+ */
+export function yearStarts(realMs: ArrayLike<number>): number[] {
+  const starts: number[] = [];
+  let year = "";
+  for (let index = 0; index < realMs.length; index += 1) {
+    const next = karachiYearText(realMs[index] ?? Number.NaN);
+    if (next.length === 0) {
+      continue;
+    }
+    if (next !== year) {
+      starts.push(index);
+      year = next;
+    }
+  }
+  return starts;
+}
+
 /**
  * Does the bar at `index` start a new Karachi date?
  *

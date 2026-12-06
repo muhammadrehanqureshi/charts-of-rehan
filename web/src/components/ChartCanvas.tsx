@@ -27,6 +27,7 @@ import {
   type IChartApi,
   type ISeriesApi,
   type LineData,
+  type Logical,
   LineStyle,
   type AutoscaleInfo,
   type MouseEventParams,
@@ -52,7 +53,7 @@ import type {
   Gap,
   Resolution,
 } from "../api/types";
-import { axisSpanRank } from "../chart/axis";
+import { axisSpanRank, karachiYearText, yearStarts } from "../chart/axis";
 import {
   measureBetween,
   newDrawingId,
@@ -397,6 +398,67 @@ function withAlpha(hex: string, alpha: number): string {
   return `rgba(${r}, ${g}, ${b}, ${alpha})`;
 }
 
+/**
+ * The decade axis's year labels, painted on the drawing overlay.
+ *
+ * A label sits on the session its year opens on, not on whichever engine tick
+ * falls inside the year. The engine's ticks are a fixed minute grid - one
+ * minute of presentation time per bar - whose phase drifts against the
+ * calendar, so its first tick inside 2020 could be February and its first
+ * inside 2021 September: the years were still named, but a year apart in
+ * places. A label the reader would not fit beside its neighbour is dropped
+ * rather than overprinted; the rest keep their exact year opens.
+ */
+function paintYearAxis(
+  context: CanvasRenderingContext2D,
+  chart: IChartApi,
+  realTimes: readonly number[],
+  cssWidth: number,
+  cssHeight: number,
+  spanDays: number,
+): void {
+  if (axisSpanRank(spanDays) !== "year" || realTimes.length === 0) {
+    return;
+  }
+  const scale = chart.timeScale();
+  const range = scale.getVisibleLogicalRange();
+  const axisHeight = Math.max(0, scale.height());
+  if (range === null || axisHeight <= 0) {
+    return;
+  }
+  const starts = yearStarts(realTimes);
+  if (starts.length === 0) {
+    return;
+  }
+  context.save();
+  context.font = "11px 'Trebuchet MS', 'Segoe UI', Verdana, sans-serif";
+  context.textAlign = "center";
+  context.textBaseline = "middle";
+  context.fillStyle = "#d1d4dc";
+  const mid = Math.max(0, cssHeight - axisHeight) + axisHeight / 2;
+  let lastRight = Number.NEGATIVE_INFINITY;
+  for (const index of starts) {
+    if (index < range.from - 0.5 || index > range.to + 0.5) {
+      continue;
+    }
+    const x = scale.logicalToCoordinate(index as Logical);
+    if (x === null || x > cssWidth) {
+      continue;
+    }
+    const label = karachiYearText(realTimes[index] ?? Number.NaN);
+    if (label.length === 0) {
+      continue;
+    }
+    const half = context.measureText(label).width / 2;
+    if (x - half < lastRight + 10) {
+      continue;
+    }
+    lastRight = x + half;
+    context.fillText(label, x, mid);
+  }
+  context.restore();
+}
+
 /** decimals the tape's own closes use, so the axis is exact. */
 function decimalsFrom(values: readonly number[]): number {
   let best = 0;
@@ -437,11 +499,6 @@ const karachiDayYear = new Intl.DateTimeFormat("en-GB", {
 const karachiMonth = new Intl.DateTimeFormat("en-GB", {
   timeZone: "Asia/Karachi",
   month: "short",
-  year: "numeric",
-});
-
-const karachiYear = new Intl.DateTimeFormat("en-GB", {
-  timeZone: "Asia/Karachi",
   year: "numeric",
 });
 
@@ -581,12 +638,12 @@ export function ChartCanvas(props: ChartCanvasProps) {
       // a year, days for the captured month.
       const rank = axisSpanRank(axisSpanDays.current);
       if (rank === "year") {
-        const label = karachiYear.format(moment);
-        if (label === axisRankKey.current) {
-          return "";
-        }
-        axisRankKey.current = label;
-        return label;
+        // A decade's years are painted on the drawing overlay instead, each
+        // one on the session the year opens on: the engine's ticks sit on a
+        // fixed minute grid whose phase drifts against the calendar, so the
+        // year it asked for landed weeks or months into the year and the gaps
+        // between labels stopped matching. See paintYearAxis.
+        return "";
       }
       if (rank === "month") {
         const label = karachiMonth.format(moment);
@@ -1089,11 +1146,21 @@ export function ChartCanvas(props: ChartCanvasProps) {
     const realTimes = accepted.map((bar) => bar.realMs);
     const dailyFlags = accepted.map((bar) => bar.daily);
     timeMap.current = { chartSec, realMs: realTimes };
+    // What the axis is naming is what is on the plate. A poll repaints the
+    // same bars, and this used to reset the span to the opening window's
+    // month on every answer while the chart still showed a decade: the year
+    // labels then belonged to a rank the reader could not see. The visible
+    // range is the truth once the chart has one; the opening window is only
+    // the first paint's estimate.
     const opening = openingRange(realTimes, dailyFlags);
-    setAxisSpan(
-      realTimes[Math.min(opening.from, realTimes.length - 1)] ?? 0,
-      realTimes[Math.min(opening.to, realTimes.length - 1)] ?? 0,
-    );
+    const visible = state.chart.timeScale().getVisibleLogicalRange();
+    const spanFrom = visible === null
+      ? Math.min(opening.from, realTimes.length - 1)
+      : Math.max(0, Math.min(Math.floor(visible.from), realTimes.length - 1));
+    const spanTo = visible === null
+      ? Math.min(opening.to, realTimes.length - 1)
+      : Math.max(0, Math.min(Math.ceil(visible.to), realTimes.length - 1));
+    setAxisSpan(realTimes[spanFrom] ?? 0, realTimes[spanTo] ?? 0);
     const chartTimes = new Array<number>(length).fill(Number.NaN);
     for (let index = 0; index < accepted.length; index += 1) {
       chartTimes[accepted[index]!.sourceIndex] = (chartSec[index] ?? baseSec) * 1000;
@@ -1196,6 +1263,16 @@ export function ChartCanvas(props: ChartCanvasProps) {
         };
       const showAll = !hasSessionBreaks(resolution)
         || candlesData.length <= WINDOW_BARS;
+      // The fit decides what the axis can rank: a decade shown whole is named
+      // in years, a month of sessions in days. The engine's range event does
+      // not fire for this programmatic fit, so the span is stated here -
+      // otherwise a full-history daily chart kept the opening window's
+      // month rank and printed "Jan 2021" over a decade of candles.
+      const shownFrom = showAll ? 0 : Math.max(0, Math.floor(range.from));
+      const shownTo = showAll
+        ? candlesData.length - 1
+        : Math.min(candlesData.length - 1, Math.ceil(range.to));
+      setAxisSpan(realTimes[shownFrom] ?? 0, realTimes[shownTo] ?? 0);
       const token = fitToken.current + 1;
       fitToken.current = token;
       const apply = () => {
@@ -1354,6 +1431,9 @@ export function ChartCanvas(props: ChartCanvasProps) {
       paintLive(context, state.chart, state.candles, frame, drag, positions,
         bars);
     }
+    // Last, so the decade's year labels are never hidden under a drawing.
+    paintYearAxis(context, state.chart, state.realTimes, cssWidth, cssHeight,
+      axisSpanDays.current);
   };
 
   const paintLive = (
@@ -2162,7 +2242,7 @@ function buildIndicators(
         // A volume study's axis counts shares, not a price: without this the
         // delta pane printed "20,000,000.00" on every tick.
         const kind = specById.get(output.id)?.type ?? output.type;
-        const counted = kind === "volumedelta" || kind === "volume";
+        const counted = kind === "volumedelta";
         histogram = state.chart.addSeries(HistogramSeries, {
           priceLineVisible: false,
           lastValueVisible: isPane,
@@ -2226,8 +2306,7 @@ function buildIndicators(
       // delta pane keeps the two thirds equal instead: its zero line is the
       // thing being read, so it belongs near the middle.
       const counted = output.histogram !== undefined
-        && ((specById.get(output.id)?.type ?? output.type) === "volumedelta"
-          || (specById.get(output.id)?.type ?? output.type) === "volume");
+        && (specById.get(output.id)?.type ?? output.type) === "volumedelta";
       state.chart.priceScale("right", paneIndex).applyOptions({
         scaleMargins: output.histogram === undefined
           ? { top: 0.16, bottom: 0.08 }

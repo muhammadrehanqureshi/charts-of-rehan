@@ -1719,8 +1719,8 @@ button:disabled {
 }
 
 .status__state--closed {
-  border-color: var(--warn);
-  color: var(--warn);
+  border-color: var(--down);
+  color: var(--down);
 }
 
 .status__error {
@@ -2429,7 +2429,7 @@ button:active:not(:disabled) {
 }
 
 .status__state--closed {
-  background: rgba(217, 180, 91, 0.12);
+  background: rgba(242, 54, 69, 0.14);
 }
 
 .status__error {
@@ -2929,8 +2929,9 @@ body {
 }
 
 .status__state--closed {
-  border-color: color-mix(in srgb, var(--warn) 40%, transparent);
-  color: var(--warn);
+  border-color: color-mix(in srgb, var(--down) 55%, transparent);
+  background: color-mix(in srgb, var(--down) 14%, transparent);
+  color: var(--down);
 }
 
 .status__error {
@@ -3061,8 +3062,10 @@ body {
 
 .iq__quote {
   display: flex;
-  /* The move rides the price's own baseline rather than the middle of it. */
-  align-items: end;
+  /* The move rides the price's own baseline: 79.75 and the change pill are
+     set on one line, so the badge's text sits where the price sits instead
+     of hanging under it. */
+  align-items: baseline;
   gap: 9px;
   min-width: 0;
 }
@@ -4254,10 +4257,11 @@ body {
   color: #4ff0b7;
 }
 
+/* Closed is the warning colour: the venue is not taking orders. */
 .status__state--closed {
-  background: rgba(255, 255, 255, 0.06);
-  box-shadow: inset 0 0 0 1px var(--hair-2);
-  color: var(--t-2);
+  background: rgba(242, 54, 69, 0.14);
+  box-shadow: inset 0 0 0 1px rgba(242, 54, 69, 0.35);
+  color: #ff6572;
 }
 
 .status__item--clock {
