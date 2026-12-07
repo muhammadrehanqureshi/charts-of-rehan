@@ -1,0 +1,152 @@
+name: CI
+
+# Cheap on purpose. This project does not scan markets, does not schedule
+# anything and does not deploy from CI; this workflow only proves that a commit
+# is clean, tested and builds. The market-hours scanner's runner minutes are a
+# separate budget and this workflow must never grow into it.
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A push and its pull request are two runs of the same tree, and a rapid second
+# push makes the first obsolete. Cancel the superseded run so a red X always
+# describes the newest commit and the free minutes are not spent twice
+# (owner audit 2026-10-19: the same commit failed and passed twice within
+# four minutes while a stale run was still going).
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  history:
+    name: commits match pull requests
+    # Squash merges make the invariant exact: PR #N leaves N commits on master.
+    # Only a push to master has the landed state to check; a pull request's
+    # branch is still one commit behind its own number.
+    if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: commit count equals latest merged PR number
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          commits=$(git rev-list --count HEAD)
+          pr=$(gh pr list --repo "$GITHUB_REPOSITORY" --state merged --limit 1 --json number --jq '.[0].number')
+          echo "commits=$commits latest merged PR=#$pr"
+          [ "$commits" = "$pr" ] || { echo "commit count $commits != latest merged PR #$pr" >&2; exit 1; }
+
+  backend:
+    name: sanitize and test the service
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # The author check reads the whole history, and the pull request
+          # check compares that history with the PR number. A shallow clone
+          # would see one commit and pass both for the wrong reason.
+          fetch-depth: 0
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      # GitHub treats a Co-authored-by trailer as shared authorship, so the
+      # one-contributor rule is enforced here and in scripts/land.sh instead
+      # of being left to convention.
+      - name: sole-contributor check (only the owner may author a commit)
+        run: python scripts/check_sole_author.py
+      # A fork can open a pull request even though only the owner can merge it.
+      # Refusing any other author here keeps outside pull requests out of the
+      # gate entirely; master accepts squash merges only, so a landed commit is
+      # always authored by the owner and each pull request adds one commit.
+      - name: only the owner may open a pull request
+        if: github.event_name == 'pull_request'
+        env:
+          PR_AUTHOR: ${{ github.event.pull_request.user.login }}
+        run: |
+          if [ "$PR_AUTHOR" != "muhammadrehanqureshi" ]; then
+            echo "pull request opened by $PR_AUTHOR, not the owner" >&2
+            exit 1
+          fi
+      # The same marker list applies to the words that will become the squash
+      # subject and body, before a merge can put them on master.
+      - name: pull request text is written by the owner
+        if: github.event_name == 'pull_request'
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          PR_BODY: ${{ github.event.pull_request.body }}
+        run: |
+          printf '%s\n%s\n' "$PR_TITLE" "${PR_BODY:-}" \
+            | python scripts/check_sole_author.py --text
+      # A squash merge adds one commit, but a branch with two commits would
+      # still squash to one. Refusing it here keeps the landing rule explicit:
+      # one pull request, one commit, and therefore PR #N leaves N commits.
+      - name: this pull request adds exactly one commit
+        if: github.event_name == 'pull_request'
+        env:
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          base=$(git rev-list --count "$PR_BASE")
+          added=$(git rev-list --count "$PR_BASE..$PR_HEAD")
+          landed=$((base + added))
+          echo "base=$base added=$added, so master would have $landed commits; PR #$PR_NUMBER"
+          [ "$added" -eq 1 ] || {
+            echo "this pull request adds $added commits; it must add exactly one" >&2
+            exit 1
+          }
+          # PR #1 bootstraps the repository on top of an empty setup commit, so
+          # its base cannot have zero commits. From PR #2 onward the exact
+          # count applies.
+          if [ "$PR_NUMBER" -eq 1 ]; then
+            echo "PR #1 is the bootstrap commit; one added commit is correct"
+            exit 0
+          fi
+          [ "$landed" -eq "$PR_NUMBER" ] || {
+            echo "PR #$PR_NUMBER would land $landed commits; the numbers must match" >&2
+            exit 1
+          }
+      - name: publish gate (no secrets, no private paths)
+        run: python tools/sanitize.py
+      # The suite is standard-library unittest and this project installs
+      # nothing, so the runner needs no package: a missing pytest must not
+      # turn a green suite red.
+      - name: unit tests
+        run: python -m unittest discover -s tests -v
+      - name: offline demo still runs
+        run: python examples/charts_demo.py > /dev/null
+
+  frontend:
+    name: typecheck and test the web app
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          # Cache only when the lockfile is in the tree. setup-node fails the
+          # whole job with "Some specified paths were not resolved" when the
+          # cache path is missing, which is what turned three 2026-10-18
+          # branches red before their first line of code ran. With no cache
+          # the job still installs and tests; it is slower, not broken.
+          cache: ${{ hashFiles('web/package-lock.json') != '' && 'npm' || '' }}
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build

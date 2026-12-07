@@ -1,0 +1,7 @@
+# Charts of Rehan has one contributor. Map every historical variant of the
+# owner's identity onto the canonical author used from now on. GitHub signs
+# the owner's pull-request merge commits with the ID-scoped noreply address,
+# which is the same person; both spellings are accepted by
+# scripts/check_sole_author.py.
+Mr. Rehan <muhammadrehanqureshi@users.noreply.github.com> <111383512+muhammadrehanqureshi@users.noreply.github.com>
+Mr. Rehan <muhammadrehanqureshi@users.noreply.github.com> muhammadrehanqureshi <111383512+muhammadrehanqureshi@users.noreply.github.com>
