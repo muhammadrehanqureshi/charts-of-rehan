@@ -34,7 +34,7 @@ field is the only place authorship is recorded.
 ```bash
 python scripts/check_sole_author.py # must pass: the owner authored every commit
 python tools/sanitize.py            # must print PASS and exit 0
-python -m pytest tests -q           # 222 tests
+python -m unittest discover -s tests -v  # 369 tests
 cd web && npm run typecheck && npm test && npm run build
 ```
 
@@ -49,8 +49,8 @@ scripts/land.sh -m "Explain what changed and why"
 
 The script refuses to run when the checkout is not the repository it claims to
 be. `.repo-identity` must contain exactly `charts-of-rehan`, and `origin` must
-name the same repository. Running this checkout's script against the
-`quant-of-rehan` remote therefore aborts before it stages anything. The script
+name the same repository. Running this checkout's script against a checkout of
+another repository therefore aborts before it stages anything. The script
 also asks `gh` which repository it is pointed at before opening the pull
 request, so a stray `GH_REPO` cannot redirect the PR either. Before staging,
 it runs the sole-contributor check over the branch history and validates the

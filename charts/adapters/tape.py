@@ -72,15 +72,10 @@ from charts.eod import EodStore, decade_start  # noqa: E402
 from charts.deep_history import DeepHistory  # noqa: E402
 from charts.ratelimit import UpstreamError  # noqa: E402
 
-#: The KMIALL universe, in the order it is looked for: this project's own copy
-#: first, then the parent project's (the extraction-era convenience, and the
-#: same order the capture directories are searched in). A deployment that has
-#: neither can still be read, because the tape itself names the symbols it
-#: carries; see `symbols_in_capture`.
-UNIVERSE_CANDIDATES = (
-    ROOT / "src" / "data" / "universe_kmiall.json",
-    ROOT.parent / "quant-of-rehan" / "src" / "data" / "universe_kmiall.json",
-)
+#: The KMIALL universe shipped with this repository. A deployment without it
+#: can still be read, because the tape itself names the symbols it carries;
+#: see `symbols_in_capture`.
+UNIVERSE_CANDIDATES = (ROOT / "src" / "data" / "universe_kmiall.json",)
 
 #: The historical alias, kept because the entry point and the tests name it.
 UNIVERSE = UNIVERSE_CANDIDATES[0]
@@ -219,10 +214,9 @@ def read_universe(path: Path | None = None,
     """The symbols this deployment knows about, tolerantly read.
 
     ``path`` pins one file. With no argument, the documented candidates are
-    tried in order and the first file that yields symbols wins, so the same
-    call works in the parent project and in this standalone tree. An empty
-    answer is a real answer: the caller falls back to the symbols the tape
-    itself carried, which is the honest list for a session.
+    tried in order and the first file that yields symbols wins. An empty answer
+    is a real answer: the caller falls back to the symbols the tape itself
+    carried, which is the honest list for a session.
     """
     tried = [path] if path is not None else list(candidates or UNIVERSE_CANDIDATES)
     for candidate in tried:

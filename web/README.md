@@ -1,16 +1,16 @@
 # Charts of Rehan, the web front end
 
-React 18 and TypeScript, strict, no UI framework and no charting library. The
-candles, viewport and indicator panes are drawn on a canvas by the renderer in
-`src/chart/`, and the data layer is a typed client the tests drive with fake
-transports.
+React 18 and TypeScript, strict, no UI framework. Candles are drawn by
+TradingView's `lightweight-charts`; drawings, indicator overlays and the decade
+axis paint on a separate canvas in `src/chart/`, and the data layer is a typed
+client the tests drive with fake transports.
 
 ## Running it
 
 ```bash
 npm install
 npm run dev        # http://localhost:5173, /api proxied to http://127.0.0.1:8788
-npm test           # 134 unit tests, no network, no browser
+npm test           # 330 unit tests, no network, no browser
 npm run typecheck  # tsc in strict mode over src and the Vite config
 npm run build      # writes dist/, which the Python service can serve itself
 ```
@@ -61,9 +61,9 @@ own open and close. A response that fails becomes a named `CONTRACT` error
 rather than a chart of `undefined`s.
 
 **React re-renders for metadata; the canvas repaints for pixels.** Bars live in
-parallel `Float64Array` columns inside a ref. A poll, or a pointer move, marks
-the canvas dirty and repaints from those arrays; nothing allocates per frame
-and no hover re-renders the tree.
+parallel `Float64Array` columns inside a ref. A poll hands them to the engine
+and marks the drawing overlay dirty; a pointer move only repaints the overlay.
+The React tree re-renders for the header and panels, not for each tick.
 
 **Nothing is hidden.** The notes panel shows the series' own caveats, the
 measured gaps and any ingest failure. The header shows which source the bars
@@ -93,11 +93,12 @@ dragging pans, and `+`, `-`, `f` (fit), `n` (newest) and the arrow keys do the
 same from the keyboard. A new bar extends a window that was following the
 market and never moves one the reader panned away from.
 
-`ChartCanvas` repaints from the typed arrays on an animation frame. Indicator
-results are cached per bar version, so a pointer move does not recompute a
-moving average. The server owns the twelve resolutions (`1s` through `1M`,
-including `10s`, `10m` and `4h`); the toolbar only presents the ones the
-running service says it serves. The `KSE100` button draws the exchange's own
+`ChartCanvas` hands each bar update to the engine and marks the drawing overlay
+dirty; the overlay paints on the next animation frame. An indicator result is
+cached per bar version, so a pointer move does not recompute a moving average.
+The server owns the twelve resolutions (`1s` through `1M`, including `10s`,
+`10m` and `4h`); the toolbar only presents the ones the running service says it
+serves. The `KSE100` button draws the exchange's own
 published level when the recorder banked an index frame, and a clearly labelled
 breadth proxy otherwise. `KMIALLSHR` is the universe, not a chart: its member
 scrips are the individual charts, each with its own session buying, selling,
@@ -138,7 +139,8 @@ running on the same origin.
 ## Known limits
 
 * no offline caching of series, so a reload refetches history;
-* no drawing tools (trendlines, annotations) beyond indicator lines;
+* drawings and the watchlist persist in the browser's local storage, not on a
+  server, so another browser starts empty;
 * the computed index proxies are session breadth, not official PSX levels;
 * the chart engine is TradingView's `lightweight-charts`, verified through the
   pure viewport/series tests rather than pixel snapshots.
@@ -151,8 +153,9 @@ running on the same origin.
 environment, because the tested modules are pure: a browser environment would
 only slow the suite down without proving more.
 
-The build is Vite. The decision to keep dependencies to React, Vite and the
-type packages is deliberate: this front end reads one JSON contract and draws
-candles, and a charting framework would have hidden the two things this
-application most needs to be honest about (which bar came from where, and what
-is missing).
+The build is Vite. Runtime dependencies stay small — React, React DOM and
+`lightweight-charts` — because the engine is only the drawing surface.
+Everything above it (contract validation, session folding, indicator maths,
+drawings) is local code tested without a browser, since those are the parts
+this application most needs to be honest about: which bar came from where, and
+what is missing.

@@ -16,10 +16,9 @@ through scripts/scan_loop.py, on the free minutes of the public repository.
 The 4-minute cadence still names the local tick's own triggers, and that tick
 is cloud-only recurring work like everything else in this table.
 
-Owner order 2026-10-14, verbatim: "the 4 minute scanner should always be
-running on github action minutes and on cloudflare. you can only use my pc
-when i tell you to backtest, apart from that you or quant of rehan will never
-hammer my pc."
+Owner order 2026-10-14, in substance: the 4-minute scanner always runs on
+GitHub Actions minutes and on Cloudflare; the owner's PC is used only for a
+backtest the owner asks for, and nothing else runs on it.
 
 Owner order 2026-10-11: "you will only do the backtesting on my local PC,
 github actions minutes are strictly for market hours for the usual market
@@ -115,7 +114,7 @@ CLOUD_ONLY_DAEMONS = {
 #: of these runs, and it is given per process: export the variable with the
 #: script's repository path (or with 1 for any of them) in the shell that runs
 #: it. Nothing sets it by accident, and it is never committed.
-OWNER_REQUEST_ENV = "QOR_OWNER_REQUESTED_LOCAL_RUN"
+OWNER_REQUEST_ENV = "CHARTS_OWNER_REQUESTED_LOCAL_RUN"
 
 REFUSAL_CLOUD_ONLY = (
     "REFUSED (SO-12): {task} is cloud-only work. The KMIALL scanner runs on "

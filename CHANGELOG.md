@@ -213,6 +213,18 @@ versioned separately and only moves when a client can observe a difference.
   `ModuleNotFoundError` and a session answered with no bars at all. A source
   that cannot be reached is now its own refusal (`UpstreamError.CONNECTION`),
   so a retry and a note carry it instead of a 500.
+- Sub-minute charts used the median spacing of sparse ticks as the candle
+  width; the chosen resolution is now the width, so a sparse `1s` series is no
+  longer drawn as 23-second candles.
+- The watchlist now counts the same session-filtered bars the chart draws, so a
+  post-close print cannot make the list disagree with the canvas.
+- The canvas is cleared while a new series loads instead of leaving old
+  candles under the loading notice.
+- React registered `wheel` passively, so zooming logged a preventDefault
+  warning and scrolled the page. The chart now owns a non-passive listener.
+- Below 900px the chart leads the column and both panels have real heights;
+  the watchlist no longer collapses to a one-pixel border.
+- The URL hash keeps the selected session when switching symbols.
 
 **Added**
 
@@ -234,24 +246,9 @@ versioned separately and only moves when a client can observe a difference.
 - Tests for the complete timeframe ladder and for validating a formula against
   a synthetic series rather than its syntax alone.
 
-**Fixed**
-
-- Sub-minute charts used the median spacing of sparse ticks as the candle
-  width; the chosen resolution is now the width, so a sparse `1s` series is no
-  longer drawn as 23-second candles.
-- The watchlist now counts the same session-filtered bars the chart draws, so a
-  post-close print cannot make the list disagree with the canvas.
-- The canvas is cleared while a new series loads instead of leaving old
-  candles under the loading notice.
-- React registered `wheel` passively, so zooming logged a preventDefault
-  warning and scrolled the page. The chart now owns a non-passive listener.
-- Below 900px the chart leads the column and both panels have real heights;
-  the watchlist no longer collapses to a one-pixel border.
-- The URL hash keeps the selected session when switching symbols.
-
 ## 0.1.0
 
-Initial standalone release, exported from the parent monorepo.
+Initial release.
 
 **Added**
 
@@ -262,14 +259,12 @@ Initial standalone release, exported from the parent monorepo.
   `charts/ingest.py` (one polling thread, bounded subscriber queues),
   `charts/service.py` (the single payload builder), `charts/http.py` (REST, SSE,
   static files), `charts/app.py` (foreground entry point).
-- The web front end: React and strict TypeScript, built by Vite, with 121 unit
-  tests. Bars live in parallel typed arrays, and a pointer move repaints without
-  re-rendering the React tree.
+- The web front end: React and strict TypeScript, built by Vite, with its own
+  unit suite. Bars live in parallel typed arrays, and a pointer move repaints
+  the chart without re-rendering the React tree.
 - `tools/sanitize.py`, the exposure scanner and publish gate: it reports
   secret-shaped and private-data-shaped strings without ever printing a value,
   rewrites local user paths on `--fix`, and exits non-zero on a secret.
-- `tools/export_charts_of_rehan.py` in the parent project, which regenerates this
-  tree from source and writes `PROVENANCE.md` with a SHA-256 per file.
 - Documentation: architecture, API, deployment, data provenance, licence and
   assets, security policy.
 
@@ -278,8 +273,9 @@ Initial standalone release, exported from the parent monorepo.
 - The service is foreground only and refuses to start under GitHub Actions.
 - The `portal` source serves one session bar per trading day, about five minutes
   delayed; it does not serve an intraday series.
-- Fourteen modules of the parent project's data layer are vendored under `src/`.
-  See `docs/ARCHITECTURE.md` for the seam that should replace that.
+- The data layer under `src/` (session law, tape-bar builder, registry and the
+  recorder helpers they depend on) is part of this repository. See
+  `docs/ARCHITECTURE.md` for its module boundaries.
 
 **Verified at release**
 

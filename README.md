@@ -50,7 +50,7 @@ list, and never invents a bar.
 |---|---|
 | `charts/` | the service: contract, adapters, rate limiting, store, ingest, service, HTTP |
 | `web/` | the front end: React and strict TypeScript, built by Vite |
-| `src/data/` | the vendored data layer this project reads (see PROVENANCE.md) |
+| `src/data/` | the data layer this project reads (see PROVENANCE.md) |
 | `tests/` | deterministic Python tests, no live network calls |
 | `examples/charts_demo.py` | the whole pipeline offline: replay bars, one gap, one revision |
 | `assets/` | the official mark (`charts-of-rehan-official.png`), shared by the README, the browser tab, the toolbar and the Desktop shortcut; its 128 px preview and the multi-size `.ico` |
@@ -145,7 +145,7 @@ The front end needs Node for its development server and its build:
 cd web
 npm install
 npm run dev        # http://localhost:5173, proxying /api to the service
-npm test           # 309 unit tests
+npm test           # 330 unit tests
 npm run build      # writes web/dist, which the service then serves
 ```
 
@@ -207,7 +207,7 @@ resting quote says that too instead of drawing a zero.
 ## Testing
 
 ```bash
-python -m pytest tests -q     # 349 tests
+python -m unittest discover -s tests -v     # 369 tests
 cd web && npm run typecheck && npm test
 python tools/sanitize.py      # must report zero findings before publishing
 ```
@@ -240,7 +240,7 @@ and a fake clock, so none of them waits a real second or touches an exchange.
 ## License and data
 
 Proprietary, all rights reserved. See [LICENSE](LICENSE) and
-[docs/LICENSE_AND_ASSETS.md](docs/LICENSE_AND_ASSETS.md). This source release
+[docs/LICENSE_AND_ASSETS.md](docs/LICENSE_AND_ASSETS.md). This repository
 contains no bundled font binaries or personal market recordings. Your local
 session archives are not part of this public repository and may have separate
 venue redistribution restrictions.

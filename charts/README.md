@@ -1,9 +1,9 @@
 # Charts of Rehan
 
-A modular charting service for this project's own market data: minute candles,
-volume, the exchange's real session clock, and a measured list of the minutes
-that are missing. It is a backend (`charts/`, standard library Python) plus a
-front end (`web/`, React and strict TypeScript).
+A modular charting service for this project's own market data: candles from one
+second to one month, volume, the exchange's real session clock, and a measured
+list of the minutes that are missing. It is a backend (`charts/`, standard
+library Python) plus a front end (`web/`, React and strict TypeScript).
 
 Two ideas carry the whole design.
 
@@ -49,7 +49,7 @@ The front end needs Node only for its development server and its build:
 cd web
 npm install
 npm run dev      # http://localhost:5173, proxying /api to the service
-npm test         # 121 unit tests
+npm test         # 330 unit tests
 npm run build    # writes web/dist, which the service then serves
 ```
 
@@ -149,9 +149,9 @@ timestamp is refused by the contract rather than assumed.
 
 The portal's `/timeseries/eod/{symbol}` endpoint answered an HTML shell and
 `/timeseries/int/{symbol}` answered 404 when measured on 2026-10-14, so no
-daily or intraday series is claimed from there. `DATA_SOURCING.md` records the
-measurement and `src/data/registry.py` (`session_snapshot`) is where that
-capability is declared.
+daily or intraday series is claimed from there.
+`docs/DATA_PROVENANCE.md` records the measurement and `src/data/registry.py`
+(`session_snapshot`) is where that capability is declared.
 
 ## Failure behaviour
 
@@ -200,8 +200,9 @@ capability is declared.
 * The store hands readers a copy, so a payload is assembled without holding
   the write lock.
 * A live chart asks for a tail (`limit`), not the whole series.
-* On the client, bars live in parallel typed arrays; a pointer move repaints
-  from them and never re-renders the React tree.
+* On the client, the chart engine draws the candles from parallel typed
+  arrays, while drawings and study overlays paint on a separate canvas, so a
+  pointer move never re-renders the React tree.
 * Zoomed out, the client folds bars into buckets with the exchange's own OHLC
   rules (`open` first, `high` and `low` extremes, `close` last, volume
   summed), so a session of minutes still draws readable candles in a few
@@ -212,11 +213,8 @@ capability is declared.
 ## Testing
 
 ```bash
-python -m pytest tests/test_charts_contract.py tests/test_charts_store.py \
-  tests/test_charts_ratelimit.py tests/test_charts_sources.py \
-  tests/test_charts_service.py tests/test_charts_sessions.py \
-  tests/test_charts_http.py -q                                 # 187 tests
-cd web && npm test                                             # 121 tests
+python -m unittest discover -s tests -v     # 369 tests
+cd web && npm test                          # 330 tests
 ```
 
 The Python tests include a real HTTP server on an ephemeral port exercised

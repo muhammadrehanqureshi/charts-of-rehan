@@ -27,7 +27,7 @@ claim: `tools/sanitize.py` scans every published file on every run.
 
 ```bash
 python tools/sanitize.py --fix     # rewrite local paths, then report
-python -m pytest tests -q          # 119 tests
+python -m unittest discover -s tests -v  # 369 tests
 cd web && npm run typecheck && npm test
 ```
 
