@@ -23,14 +23,8 @@ classifiers = [
 # run on a machine with nothing installed but Python.
 dependencies = []
 
-[project.optional-dependencies]
-test = ["pytest"]
-
 [project.scripts]
 charts-of-rehan = "charts.app:main"
 
 [tool.setuptools]
 packages = ["charts", "charts.adapters"]
-
-[tool.pytest.ini_options]
-testpaths = ["tests"]

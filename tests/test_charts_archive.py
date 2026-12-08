@@ -36,7 +36,7 @@ sys.path.insert(0, str(ROOT))
 from src.data import tape_bars  # noqa: E402
 
 from charts.archive import (  # noqa: E402
-    CAPTURE_DIR_ENV, DEFAULT_CAPTURE_DIRS, SIBLING_CAPTURE_DIR, SessionArchive,
+    CAPTURE_DIR_ENV, DEFAULT_CAPTURE_DIRS, SessionArchive,
     capture_candidates, discover_capture_dirs, identify,
 )
 from charts.adapters.tape import (  # noqa: E402
@@ -177,10 +177,6 @@ class CaptureLookupTest(ArchiveCase):
         self.assertEqual(found[0], self.tmp)
         for own in DEFAULT_CAPTURE_DIRS:
             self.assertIn(own, found)
-        # The extraction-era convenience is only ever offered when it holds
-        # captures, so a deployment cannot silently search an empty directory.
-        if not SIBLING_CAPTURE_DIR.is_dir():
-            self.assertNotIn(SIBLING_CAPTURE_DIR, found)
 
 
 class UniverseReadingTest(ArchiveCase):

@@ -254,7 +254,7 @@ class LandingWorkflowTest(unittest.TestCase):
         # The failure this guards: a copy of this flow run from the other
         # project tree would publish that work into this public repository.
         (self.work / ".repo-identity").write_text(
-            "quant-of-rehan", encoding="utf-8")
+            "another-charts-repo", encoding="utf-8")
         self.write("README.md", "readme\n")
         result = self.land("-y", "-m", "Sandbox: the wrong repository must abort",
                            expect=1)
@@ -288,7 +288,7 @@ class LandingWorkflowTest(unittest.TestCase):
         """The origin guard cannot see GH_REPO, so the publish phase asks gh."""
         self.write("README.md", "readme\n")
         result = self.land("-y", "-m", "Sandbox: gh must not target another repo",
-                           gh_repo_name="owner/quant-of-rehan", expect=1)
+                           gh_repo_name="owner/another-charts-repo", expect=1)
         self.assertIn("refusing to open a pull request in the wrong repository",
                       result.stderr)
         self.assertNotIn("sandbox-land", self.remote_branches())

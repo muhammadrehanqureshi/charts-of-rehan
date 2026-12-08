@@ -74,11 +74,6 @@ DEFAULT_CAPTURE_DIRS = (
     ROOT / "data" / "tape",
 )
 
-#: The extraction-era convenience: the parent project's recorder directory. It
-#: is *discovered* rather than assumed (see `discover_capture_dirs`) and only
-#: by the command line entry point, so library behaviour stays predictable.
-SIBLING_CAPTURE_DIR = ROOT.parent / "quant-of-rehan" / "data" / "feed_capture"
-
 #: An operator can point the service somewhere else without a flag.
 CAPTURE_DIR_ENV = "CHART_TAPE_DIR"
 
@@ -111,15 +106,14 @@ def capture_candidates(day: date, dirs: tuple[Path, ...] | list[Path],
                        ) -> list[Path]:
     """Every capture file for `day` that exists, in the order it is looked for.
 
-    The vendored bar builder owns the naming convention *and* its own default
-    location (``capture_YYYYMMDD.ndjson`` beside the parent project's data).
-    The configured directories win, and the builder's own path is only the
-    last candidate, so a caller that points the service at a recording
-    directory gets exactly the captures that directory holds, even when a
-    part of the repository keeps its own files with the same name. A caller
-    using the default directories still gets both: they share the same
-    directory as the builder, so the order cannot put older history above
-    the working recording.
+    The bar builder owns the naming convention *and* its own default location
+    (``capture_YYYYMMDD.ndjson`` under the project's data directory). The
+    configured directories win, and the builder's own path is only the last
+    candidate, so a caller that points the service at a recording directory
+    gets exactly the captures that directory holds, even when the repository
+    keeps its own files with the same name. A caller using the default
+    directories still gets both: they share the same directory as the builder,
+    so the order cannot put older history above the working recording.
     """
     from src.data import tape_bars  # local import: keeps import cost off boot
 
@@ -137,21 +131,16 @@ def capture_candidates(day: date, dirs: tuple[Path, ...] | list[Path],
 def discover_capture_dirs() -> tuple[Path, ...]:
     """Every capture directory worth searching for this deployment.
 
-    The project's own directories always; the parent project's recorder
-    directory only when it exists and actually holds captures, because a
-    convenience that silently points at an empty directory is worse than no
-    convenience at all; and whatever ``CHART_TAPE_DIR`` names, which wins for
-    the operator who moved the recording somewhere else. Used by the command
-    line entry point, never by the library, so a test knows what it searched.
+    Whatever ``CHART_TAPE_DIR`` names comes first, which wins for the operator
+    who moved the recording somewhere else; the project's own two directories
+    follow. Used by the command line entry point, never by the library, so a
+    test knows what it searched.
     """
     found: list[Path] = []
     from_env = os.environ.get(CAPTURE_DIR_ENV, "").strip()
     if from_env:
         found.append(Path(from_env))
     found.extend(DEFAULT_CAPTURE_DIRS)
-    if SIBLING_CAPTURE_DIR.is_dir() and any(
-            SIBLING_CAPTURE_DIR.glob("capture_*.ndjson")):
-        found.append(SIBLING_CAPTURE_DIR)
     seen: list[Path] = []
     for item in found:
         if item not in seen:
@@ -383,8 +372,8 @@ class SessionArchive:
               force: bool = False, built_at: str = "") -> ArchivedSession:
         """Archive one built session, symbol by symbol.
 
-        ``tape`` is the vendored builder's own ``TapeBars``: this module never
-        builds a bar, it only stores what that one authority produced. An
+        ``tape`` is the bar builder's own ``TapeBars``: this module never builds
+        a bar, it only stores what that one authority produced. An
         existing manifest for the same capture hash is left alone unless
         ``force`` is set, so re-running a build cannot churn the archive.
 

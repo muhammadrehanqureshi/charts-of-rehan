@@ -56,39 +56,27 @@ counted and reported.
 
 ## The dependency on the data layer, stated plainly
 
-This project was extracted from a larger monorepo and it still reads that
-project's data layer. The two connections are:
+The service reads this project's own data layer under `src/`. The two
+connections are:
 
 1. **Session facts.** `charts/sessions.py` imports `src/data/sessions.py`, which
-   owns PSX hours, holidays, the Friday two band day and the expected minute list.
-   This is deliberate: a chart that re-derived its own calendar would eventually
-   disagree with the scanner about whether a minute should exist.
+   owns PSX hours, holidays, the Friday two-band day and the expected minute
+   list. This is deliberate: a chart that re-derived its own calendar would
+   eventually disagree with the recorder about whether a minute should exist.
 2. **Bar construction and the data registry.** `charts/adapters/tape.py` imports
    `src/data/tape_bars.py`, and `charts/adapters/portal.py` imports
    `src/data/market_snapshot.py` and `src/data/registry.py`.
 
-Measured 2026-10-16, those imports resolve to a closure of **14 vendored files**
-under `src/`, not one. The extra ones appear because `src/__init__.py` imports the
-data registry at package level, which drags in `src/config.py`, the feed recorder,
-the polite poller, the volume split and, indirectly, the daemon guards their
-modules carry. PROVENANCE.md lists every file with a hash.
+`src/__init__.py` imports the data registry at package level, so that closure
+also includes `src/config.py`, the feed recorder, the polite poller, the volume
+split and the small guards those modules carry. `tests/test_charts_sources.py`
+exercises the imports, so a module that stops resolving fails the suite rather
+than a chart at runtime.
 
-### The seam that should replace it
-
-Vendoring works and the tests pass, but it is the wrong long term shape: a chart
-service should not ship a market-hours daemon guard it never calls. Two clean
-options, in order of preference:
-
-- **Extract a small shared package** (`qor_data`) holding the session law, the
-  bar builder and the data registry, as its own versioned artifact. Both the
-  scanner and this service depend on it; neither vendors the other.
-- **Invert the dependency**: this service receives bars and session facts through
-  a provider object passed in at construction, with the monorepo supplying the
-  real provider. The chart side then imports nothing from `src/`, which makes the
-  boundary testable by construction.
-
-Until one of those lands, the export script is the single source of truth for what
-gets copied, and `PROVENANCE.md` is regenerated on every export.
+A narrower provider interface remains the better long-term shape: this service
+could receive bars and session facts through a provider object passed in at
+construction, which would make the boundary testable by construction. Until
+then, the data layer lives in this tree and is covered by the same suite.
 
 ## Why the front end is separate
 

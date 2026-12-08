@@ -298,9 +298,9 @@ class TapeTest(unittest.TestCase):
             encoding="utf-8")
 
     def source(self, clock=MONDAY_1100) -> TapeSource:
-        # A source test must see only its temporary fixtures. The real user's
-        # archive or a sibling monorepo capture must never satisfy a test that
-        # intentionally asks for a missing recording or catalogue.
+        # A source test must see only its temporary fixtures. A real local
+        # archive or capture must never satisfy a test that intentionally asks
+        # for a missing recording or catalogue.
         return TapeSource(clock=lambda: clock, universe_path=self.universe,
                           capture_dirs=(self.tmp,),
                           archive_dir=self.tmp / "archive",

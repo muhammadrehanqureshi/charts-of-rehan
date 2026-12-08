@@ -2,9 +2,9 @@
 
 Runs on the owner's PC only (SO-4: never in Actions). It sleeps until the
 next schedule event computed by src/data/sessions.py (Karachi pinned),
-then delivers the owner's exact text through the quant-of-rehan Cloudflare
-Worker relay. Direct calls to api.telegram.org from this machine are
-forbidden (Telegram is blocked inside Pakistan; SO-9).
+then delivers the owner's exact text through the configured Cloudflare Worker
+relay. Direct calls to api.telegram.org from this machine are forbidden
+(Telegram is blocked inside Pakistan; SO-9).
 
 Delivery is honest by construction: every attempt is journaled to
 data/notify_log.jsonl and retried on the next loop pass if the relay could

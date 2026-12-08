@@ -106,13 +106,6 @@ jobs:
             echo "this pull request adds $added commits; it must add exactly one" >&2
             exit 1
           }
-          # PR #1 bootstraps the repository on top of an empty setup commit, so
-          # its base cannot have zero commits. From PR #2 onward the exact
-          # count applies.
-          if [ "$PR_NUMBER" -eq 1 ]; then
-            echo "PR #1 is the bootstrap commit; one added commit is correct"
-            exit 0
-          fi
           [ "$landed" -eq "$PR_NUMBER" ] || {
             echo "PR #$PR_NUMBER would land $landed commits; the numbers must match" >&2
             exit 1
@@ -120,8 +113,7 @@ jobs:
       - name: publish gate (no secrets, no private paths)
         run: python tools/sanitize.py
       # The suite is standard-library unittest and this project installs
-      # nothing, so the runner needs no package: a missing pytest must not
-      # turn a green suite red.
+      # nothing, so the runner needs no extra package to run it.
       - name: unit tests
         run: python -m unittest discover -s tests -v
       - name: offline demo still runs
