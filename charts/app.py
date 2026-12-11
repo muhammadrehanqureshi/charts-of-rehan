@@ -199,6 +199,10 @@ def _source_for(args, clock=None):
 #: Recent days a maintenance pass re-checks, so a shortfall the window edge
 #: caused catches up politely instead of on every startup once.
 EOD_CATCHUP_DAYS = 20
+#: Sessions a repair pass re-checks for a capture that stopped before the
+#: close. A day that is whole is never rewritten, so a wider window costs a
+#: few file reads and no network read at all.
+REPAIR_WINDOW_SESSIONS = 5
 #: Maintenance cadence lives in charts.lightweight; see that file for the
 #: machine budget.
 
@@ -369,6 +373,7 @@ def _roll_eod_window(source: TapeSource, logger: logging.Logger) -> str:
     if not session_running and phase in (sessions.law.MarketPhase.POST_CLOSE,
                                          sessions.law.MarketPhase.CLOSED):
         _sweep_session_prints(source, today, logger)
+        _repair_session(source, today, logger)
     gather_through = today if not session_running \
         else today - timedelta(days=1)
     start = today - timedelta(days=EOD_CATCHUP_DAYS)
@@ -391,6 +396,10 @@ def _roll_eod_window(source: TapeSource, logger: logging.Logger) -> str:
 
 #: Sessions this process has already swept or tried to sweep.
 _SWEPT_SESSIONS: set[str] = set()
+#: Sessions this process has already repaired or tried to repair.
+_REPAIRED_SESSIONS: set[str] = set()
+#: The sweep thread of this process, so the repair pass can wait for it.
+_SWEEP_THREAD: threading.Thread | None = None
 
 
 def _sweep_session_prints(source, today, logger) -> None:
@@ -436,8 +445,56 @@ def _sweep_session_prints(source, today, logger) -> None:
             LOGGER.warning("intraday sweep %s: %s: %s", stamp,
                            type(exc).__name__, exc)
 
-    threading.Thread(target=run, daemon=True,
-                     name="intraday-sweep").start()
+    global _SWEEP_THREAD
+    _SWEEP_THREAD = threading.Thread(target=run, daemon=True,
+                                     name="intraday-sweep")
+    _SWEEP_THREAD.start()
+
+
+def _repair_session(source, today, logger) -> None:
+    """Re-bank a finished session the recorder only partly captured.
+
+    The sweep above banks a day the recorder never saw. This pass is for the
+    day it saw only part of: a dropout at mid-morning leaves a session banked
+    with a morning and no afternoon, and that day is thin against the session
+    law. The venue's portal cannot be read after the next open, so the
+    datafeed's whole series is the copy such a day is rebuilt from; a day that
+    is already whole is never touched. One pass per session, after the sweep,
+    in its own thread: the maintenance cadence never waits on a whole universe
+    of paced reads.
+    """
+    if not isinstance(source, TapeSource):
+        return
+    day = today
+    while not sessions.law.is_trading_day(day):
+        day -= timedelta(days=1)
+        if (today - day).days > 14:
+            return  # a fortnight of holidays: nothing to repair, and no loop
+    stamp = day.isoformat()
+    if stamp in _REPAIRED_SESSIONS:
+        return
+    _REPAIRED_SESSIONS.add(stamp)
+
+    def run():
+        sweep = _SWEEP_THREAD
+        if sweep is not None and sweep.is_alive():
+            sweep.join(timeout=1800)
+        try:
+            from charts import scstrade
+
+            summary = scstrade.repair_history(
+                days=REPAIR_WINDOW_SESSIONS, archive_dir=source.archive.root,
+                today=today, progress=LOGGER.info)
+        except Exception as exc:  # noqa: BLE001 - logged, never fatal
+            LOGGER.warning("session repair: %s: %s",
+                           type(exc).__name__, exc)
+            return
+        for item in summary["written"]:
+            LOGGER.info("session repair: re-banked %s, %s scrip(s), "
+                        "%s bar(s)", item["day"], item["symbols"],
+                        item["bars"])
+
+    threading.Thread(target=run, daemon=True, name="session-repair").start()
 
 
 def _start_eod_maintenance(source) -> None:

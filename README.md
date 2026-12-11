@@ -123,12 +123,18 @@ makes every intraday rung - not just `1D`, `1W` and `1M` - carry real bars:
 ```bash
 python -m charts.scstrade import --days 20      # bank 20 finished sessions
 python -m charts.scstrade import --days 60 --symbols PRL OGDC
+python -m charts.scstrade repair --days 30      # re-bank a session the
+                                                # recorder only part saw
 ```
 
 Each imported session is written whole, on the session law's own minute grid,
 with the pre-open auction folded into the first minute and the post-close
 prints dropped. The archive's manifest names the feed as the source of every
 day it holds, and prices stay as traded.
+
+The service runs the same check after every close. A session whose capture
+stopped before the close is thin against the session law, and it is re-banked
+on its own; a day that is already whole is never rewritten.
 
 The portal backfill is paced and stops honestly when the portal refuses. The
 exchange's history endpoint answered a 2016 date during this review, so a
