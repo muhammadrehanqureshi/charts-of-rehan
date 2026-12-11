@@ -4,7 +4,7 @@
  * A terminal states the instrument before it draws anything. This strip sits
  * above the candles and reads left to right in the order a trader asks:
  * which scrip, then the last price and its move against the previous close,
- * then the session's own open, high, low, previous close and volume. The
+ * then the session's own open, high, low, close, previous close and volume. The
  * day's range lives in the detail card, which has the room to draw it; a
  * second one here only repeated the high and low on its left and right.
  *
@@ -96,6 +96,10 @@ export function InstrumentHeader(props: InstrumentHeaderProps) {
         <div>
           <dt>Low</dt>
           <dd>{shown(low)}</dd>
+        </div>
+        <div>
+          <dt>Close</dt>
+          <dd>{shown(close)}</dd>
         </div>
         <div>
           <dt>Volume</dt>

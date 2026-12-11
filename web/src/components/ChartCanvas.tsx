@@ -53,7 +53,9 @@ import type {
   Gap,
   Resolution,
 } from "../api/types";
-import { axisSpanRank, karachiYearText, yearStarts } from "../chart/axis";
+import {
+  axisSpanRank, karachiYearText, opensDay, yearStarts,
+} from "../chart/axis";
 import {
   measureBetween,
   newDrawingId,
@@ -409,6 +411,58 @@ function withAlpha(hex: string, alpha: number): string {
  * places. A label the reader would not fit beside its neighbour is dropped
  * rather than overprinted; the rest keep their exact year opens.
  */
+function paintDayAxis(
+  context: CanvasRenderingContext2D,
+  chart: IChartApi,
+  realTimes: readonly number[],
+  cssWidth: number,
+  cssHeight: number,
+  spanDays: number,
+): void {
+  if (axisSpanRank(spanDays) !== "day" || realTimes.length === 0) {
+    return;
+  }
+  const scale = chart.timeScale();
+  const range = scale.getVisibleLogicalRange();
+  const axisHeight = Math.max(0, scale.height());
+  if (range === null || axisHeight <= 0) {
+    return;
+  }
+  context.save();
+  context.font = "11px 'Trebuchet MS', 'Segoe UI', Verdana, sans-serif";
+  context.textAlign = "center";
+  context.textBaseline = "middle";
+  context.fillStyle = "#d1d4dc";
+  const mid = Math.max(0, cssHeight - axisHeight) + axisHeight / 2;
+  const from = Math.max(0, Math.floor(range.from));
+  const to = Math.min(realTimes.length - 1, Math.ceil(range.to));
+  let lastRight = Number.NEGATIVE_INFINITY;
+  for (let index = from; index <= to; index += 1) {
+    if (!opensDay(realTimes, index)) {
+      continue;
+    }
+    const x = scale.logicalToCoordinate(index as Logical);
+    if (x === null || x < 0 || x > cssWidth) {
+      continue;
+    }
+    const moment = new Date(realTimes[index] ?? Number.NaN);
+    if (Number.isNaN(moment.getTime())) {
+      continue;
+    }
+    const label = karachiDay.format(moment);
+    const half = context.measureText(label).width / 2;
+    if (x - half < lastRight + 10) {
+      continue;
+    }
+    lastRight = x + half;
+    // A session that opens on the last visible bar would hang its date over
+    // the price scale, so the label is pulled inside the plot instead.
+    const textX = Math.min(x, Math.max(half + 2, cssWidth - half - 2));
+    context.fillText(label, textX, mid);
+  }
+  context.restore();
+}
+
 function paintYearAxis(
   context: CanvasRenderingContext2D,
   chart: IChartApi,
@@ -596,8 +650,6 @@ export function ChartCanvas(props: ChartCanvasProps) {
     preview: Drawing | null;
   } | null>(null);
   const timeMap = useRef<ChartTimeMap>({ chartSec: [], realMs: [] });
-  /** The bar the previous axis tick landed on: one bar never prints twice. */
-  const lastTickIndex = useRef<number>(Number.NaN);
   /** The real span the visible axis covers, which picks the label rank. */
   const axisSpanDays = useRef(0);
   /** The last rank label printed, so a year or month is named once. */
@@ -610,7 +662,6 @@ export function ChartCanvas(props: ChartCanvasProps) {
     }
     axisSpanDays.current = span;
     axisRankKey.current = "";
-    lastTickIndex.current = Number.NaN;
   };
 
   const showSeconds = resolution === "1s" || resolution === "10s";
@@ -618,16 +669,15 @@ export function ChartCanvas(props: ChartCanvasProps) {
   /**
    * TV's tick marks and axis: the Karachi clock, whatever the viewer's PC.
    *
-   * A tick that lands on a day's first bar is labelled with the day itself -
-   * "23 Oct" - exactly as TV does. Two sessions on one chart otherwise read
-   * as a clock that jumps backwards, which is precisely how a merged chart
-   * was being misread.
+   * A day's date is painted by paintDayAxis on the bar that opens it. The
+   * engine's ticks cannot place that date: its clock is the packed slot grid,
+   * so a tick could name a day well inside its session, name the same day
+   * twice, or skip the newest session entirely.
    */
   const tickLabel = useMemo(() => {
     return (time: Time): string => {
       const sec = Number(time);
       const map = timeMap.current;
-      const index = nearestIndex(map.chartSec, sec);
       const moment = momentForChart(map, sec);
       if (Number.isNaN(moment.getTime())) {
         return "";
@@ -653,19 +703,12 @@ export function ChartCanvas(props: ChartCanvasProps) {
         axisRankKey.current = label;
         return label;
       }
-      // A day is named once: the engine can ask for two ticks on the same
-      // candle, and two dates on one candle is the overlap this replaces.
-      const repeated = index >= 0 && index === lastTickIndex.current;
-      lastTickIndex.current = index;
-      if (repeated) {
-        return "";
-      }
-      const label = karachiDay.format(moment);
-      if (label === axisRankKey.current) {
-        return "";
-      }
-      axisRankKey.current = label;
-      return label;
+      // A day's date is painted on the bar that opens it, by paintDayAxis.
+      // The engine's ticks sit on the packed minute grid, which drifts against
+      // the calendar: a tick could name a day 50 px into its session, name the
+      // same day twice, and leave the newest session unnamed. That pad has no
+      // text of its own, so the session opens keep the only day labels.
+      return "";
     };
   }, []);
 
@@ -1432,6 +1475,8 @@ export function ChartCanvas(props: ChartCanvasProps) {
         bars);
     }
     // Last, so the decade's year labels are never hidden under a drawing.
+    paintDayAxis(context, state.chart, state.realTimes, cssWidth, cssHeight,
+      axisSpanDays.current);
     paintYearAxis(context, state.chart, state.realTimes, cssWidth, cssHeight,
       axisSpanDays.current);
   };
