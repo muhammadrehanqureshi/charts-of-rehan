@@ -26,6 +26,7 @@ from charts.adapters.tape import TapeSource  # noqa: E402
 from charts.http import ChartServer  # noqa: E402
 from charts.ingest import Ingestor  # noqa: E402
 from charts.store import BarStore  # noqa: E402
+from src.data import sessions as session_law  # noqa: E402
 from src.data import tape_bars  # noqa: E402
 from src.data import tick_volume  # noqa: E402
 
@@ -410,10 +411,16 @@ class BookHttpCase(unittest.TestCase):
         self.assertEqual(recorder["state"], "RUNNING")
         self.assertEqual(recorder["counters"]["ticks"], 12)
         # The chip needs both facts: whether capture is open, and when the next
-        # window opens if it is not. A weekday window opens at 09:15.
+        # window opens if it is not. The session law owns those stamps (09:15
+        # Mon-Thu, 08:55 Friday), so the law answers what the test expects
+        # instead of a weekday constant that fails every Friday.
         self.assertIs(recorder["capturing"], True)
         self.assertIsNotNone(recorder["window"])
-        self.assertTrue(recorder["window"]["opens"].endswith("T09:15:00+05:00"))
+        opened, closed = session_law.next_capture_window(now)
+        self.assertEqual(recorder["window"]["opens"],
+                         opened.isoformat(timespec="seconds"))
+        self.assertEqual(recorder["window"]["closes"],
+                         closed.isoformat(timespec="seconds"))
         self.assertEqual(answer["body"]["tape"]["symbols_with_bars"], 2)
 
 
