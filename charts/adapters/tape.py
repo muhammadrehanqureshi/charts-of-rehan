@@ -9,6 +9,12 @@ and reports the tape's own honesty notes (a symbol that started late, a
 minute the tape could not price, a counter reset) straight into the chart
 payload.
 
+A quiet minute leaves no print, so the recording can hold a hole where the
+venue's chart holds a flat candle. The service closes that hole from the
+venue's own one-minute history (``charts/scstrade.py``) for the chart it is
+drawing, and takes the venue's published day high and low for the day's
+range, so a session is drawn complete and its low is the broker's own low.
+
 Three things make this adapter usable at any hour of any day, which is what a
 charting service is actually for:
 
@@ -68,6 +74,7 @@ from charts.contract import (  # noqa: E402
     RESOLUTION_MINUTE, SOURCE_TAPE, Bar, ContractError, SourceInfo,
 )
 from charts import psx_intraday  # noqa: E402
+from charts import scstrade  # noqa: E402
 from charts.eod import EodStore, decade_start  # noqa: E402
 from charts.deep_history import DeepHistory  # noqa: E402
 from charts.ratelimit import UpstreamError  # noqa: E402
@@ -367,6 +374,43 @@ def _previous_close(rows: dict[str, dict], symbol: str) -> float | None:
     return value if value > 0 else None
 
 
+def merge_venue_minutes(bars: list[Bar],
+                        venue: list[Bar]) -> tuple[list[Bar], int, int]:
+    """Fill a session's missing minutes from the venue's own minute series.
+
+    The recording holds only the minutes the tape observed, and the venue
+    prints nothing at all in a quiet minute, so the same minute can be absent
+    from both: PPL on 2026-12-11 had no row at 10:44 and no bar either. The
+    venue's own one-minute history holds a bar for every minute of its
+    session - a flat one with zero volume when nothing traded - and it is the
+    series the broker's own chart draws, so it is the honest filler.
+
+    A minute the recording already holds keeps its open, close and volume:
+    those are the tape's measured prints. It takes the venue's high or low
+    only when the venue recorded a wider one, so the candle shows the print
+    the tape never carried (PRL printed 79.95 in the 11:48 minute and no
+    observation of the tape held it) and the day's range is the venue's.
+
+    Returns the merged series, the minutes added and the minutes widened.
+    """
+    held = {bar.t: bar for bar in bars}
+    added = widened = 0
+    for bar in venue:
+        found = held.get(bar.t)
+        if found is None:
+            held[bar.t] = bar
+            added += 1
+            continue
+        high = max(found.h, bar.h)
+        low = min(found.l, bar.l)
+        if high > found.h + 1e-9 or low < found.l - 1e-9:
+            held[bar.t] = Bar.build(t=found.t, o=found.o, h=high, l=low,
+                                    c=found.c, v=found.v,
+                                    synthetic=found.synthetic)
+            widened += 1
+    return sorted(held.values(), key=lambda bar: bar.t), added, widened
+
+
 class TapeSource:
     """One session's broker tape, exposed as minute bars, by day."""
 
@@ -379,8 +423,13 @@ class TapeSource:
                  cache_path: Path | str | None = None,
                  pane_cache_path: Path | str | None = None,
                  deep_dir: Path | str | None = None,
-                 day: date | str | None = None) -> None:
+                 day: date | str | None = None,
+                 venue_fill: bool = False) -> None:
         self._clock = clock
+        #: Off by default, like the cache: a test or an embedder must never
+        #: discover a request to the venue's chart datafeed that it did not
+        #: ask for. The long-running service turns it on.
+        self._venue_fill_enabled = bool(venue_fill)
         self._universe_path = Path(universe_path) if universe_path else None
         self._capture_dirs = tuple(Path(item) for item in
                                    (capture_dirs or DEFAULT_CAPTURE_DIRS))
@@ -478,6 +527,16 @@ class TapeSource:
         #: for that symbol once its morning has been filled, so the notes
         #: consult this map before repeating them.
         self._exchange_fill: dict[tuple[str, str], int] = {}
+        #: The venue's own one-minute history for a session, per symbol. The
+        #: print series holds a bar only where something printed; this one
+        #: holds a row for every minute of its session, which is what closes a
+        #: hole no observation can close.
+        self._venue_minutes: dict[tuple[str, str], tuple[float, list[Bar]]] = {}
+        self._venue_lock = threading.Lock()
+        #: Minutes the venue's minute history added, and minutes it widened to
+        #: its own high or low, per session and symbol. The notes consult this
+        #: before repeating a caveat the fill has already answered.
+        self._venue_fill: dict[tuple[str, str], tuple[int, int]] = {}
     # ------------------------------------------------------- configuration
     @property
     def archive(self) -> SessionArchive:
@@ -735,8 +794,42 @@ class TapeSource:
             banked = self._eod.bar(session, symbol)
             if banked is not None:
                 rows = [banked]
-                return self._facts_from_rows(rows, session, daily_only=True)
-        return self._facts_from_rows(rows, session)
+                return self._with_venue_extremes(
+                    self._facts_from_rows(rows, session, daily_only=True),
+                    session, symbol)
+        return self._with_venue_extremes(
+            self._facts_from_rows(rows, session), session, symbol)
+
+    def _with_venue_extremes(self, facts: dict, session: date,
+                             symbol: str) -> dict:
+        """Put the venue's published day high and low on a symbol's facts.
+
+        The tape carries the venue's own day high and low on every row it
+        prints. The bar path can only reach a price it saw, so a scrip whose
+        day low printed in a minute the recorder missed read one paisa high
+        against the broker's screen (PRL 79.96 against 79.95 on 2026-12-11).
+        The venue's numbers win, because they are the numbers the owner is
+        comparing against; the candle that holds that print arrives with the
+        venue's minute fill (see ``_with_venue_minutes``).
+        """
+        high = facts.get("high")
+        low = facts.get("low")
+        if high is None or low is None:
+            return facts
+        try:
+            tape = self._day(session)
+        except UpstreamError:
+            return facts
+        venue_high = getattr(tape, "day_high", {}).get(symbol)
+        venue_low = getattr(tape, "day_low", {}).get(symbol)
+        if venue_high is None and venue_low is None:
+            return facts
+        widened = dict(facts)
+        if venue_high is not None and venue_high > high:
+            widened["high"] = round(venue_high, 4)
+        if venue_low is not None and venue_low < low:
+            widened["low"] = round(venue_low, 4)
+        return widened
 
     def _previous_eod_rows(self, session: date) -> dict[str, dict]:
         """The newest stored daily table before ``session``.
@@ -1339,15 +1432,19 @@ class TapeSource:
         not would be a false statement about the chart on screen.
         """
         symbol = symbol.strip().upper()
-        filled = self._exchange_fill.get((tape.day.isoformat(), symbol), 0)
+        key = (tape.day.isoformat(), symbol)
+        filled = self._exchange_fill.get(key, 0)
+        venue_added = self._venue_fill.get(key, (0, 0))[0]
+        opened = not filled and not venue_added
         stale = ("start after the session open",
                  "printed its first tape row after the session opened",
                  "shares traded before the tape first saw",
-                 "had already traded before the tape first observed")
+                 "had already traded before the tape first observed",
+                 "so this series is what the tape saw")
         lines = [line for line in tape.notes
                  if (symbol in line or not _names_a_symbol(line, tape))
-                 and not (filled and any(mark in line for mark in stale))]
-        if symbol in tape.started_after_open and not filled:
+                 and not (not opened and any(mark in line for mark in stale))]
+        if symbol in tape.started_after_open and opened:
             lines.append(
                 f"{symbol} printed its first tape row after the session "
                 f"opened, so the earliest minutes of the day are not in this "
@@ -1658,10 +1755,9 @@ class TapeSource:
                         *, exchange: bool = False) -> list[Bar]:
         """One session's one-minute bars, from the archive or the capture.
 
-        ``exchange`` asks for the exchange's own print series when the
-        recording does not cover the whole session: the portal holds the
-        current session's prints only, so this is a live-day repair, never a
-        historical one. The bulk catalogue passes it as False, so a
+        ``exchange`` allows one request to the venue's own one-minute
+        history, which is the only series that holds a bar for a minute in
+        which nothing printed. The bulk catalogue passes it as False, so a
         watchlist refresh can never fire a request per scrip; a chart of one
         symbol pays one request, reused for a minute.
         """
@@ -1689,11 +1785,21 @@ class TapeSource:
             # answer left, and the payload says which session it is showing.
             if self._archive.manifest(session) is None:
                 raise
-            return self._with_exchange_minutes(
-                symbol, session, self._cached_archive(session, symbol),
+            return self._with_venue_minutes(
+                symbol, session,
+                self._with_exchange_minutes(
+                    symbol, session, self._cached_archive(session, symbol),
+                    fetch=exchange),
                 fetch=exchange)
         bars = [bar for bar in self._bars_for(tape, symbol)
                 if _bar_in_session(bar)]
+        bars = self._with_venue_minutes(symbol, session, bars,
+                                        fetch=exchange, tape=tape)
+        if self._grid_complete(session, bars):
+            # Every minute the session law expects is held, so the venue's
+            # print series has nothing left to add: one request a minute is
+            # saved on the machine this runs on.
+            return bars
         return self._with_exchange_minutes(symbol, session, bars,
                                           fetch=exchange, tape=tape)
 
@@ -1748,6 +1854,101 @@ class TapeSource:
         with self._exchange_lock:
             self._exchange_minutes[key] = (time.monotonic(), list(bars))
         return bars
+
+    #: How long one symbol's venue minute history may be reused. The venue
+    #: publishes a minute when that minute closes, so a live chart needs one
+    #: read a minute at most, the same cadence the print series uses.
+    VENUE_REFRESH_SECONDS = 60.0
+
+    def _venue_grid(self, symbol: str, session: date, *, fetch: bool
+                    ) -> list[Bar]:
+        """The venue's own one-minute history for one session, cached.
+
+        This is the chart datafeed behind the broker's own portal, not the
+        recording: it holds every minute of the session, including the quiet
+        ones that printed nothing. One read a minute per open chart, and none
+        at all for a request that did not ask for the repair.
+        """
+        key = (session.isoformat(), symbol)
+        now = time.monotonic()
+        with self._venue_lock:
+            cached = self._venue_minutes.get(key)
+            if cached is not None and (
+                    not fetch or now - cached[0] < self.VENUE_REFRESH_SECONDS):
+                return list(cached[1])
+        if not fetch or not self._venue_fill_enabled:
+            return []
+        try:
+            rows = scstrade.fetch_minutes(symbol, session, session)
+            bars = scstrade.session_bars(rows, session)
+        except (UpstreamError, OSError, ValueError):
+            # A feed that cannot answer leaves the recording's series exactly
+            # as it was: a failed repair is never a failed chart.
+            return []
+        with self._venue_lock:
+            self._venue_minutes[key] = (time.monotonic(), list(bars))
+        return bars
+
+    def _with_venue_minutes(self, symbol: str, session: date,
+                            bars: list[Bar], *, fetch: bool,
+                            tape=None) -> list[Bar]:
+        """Close this session's holes from the venue's own minute history.
+
+        The recording keeps a hole where the venue printed nothing and the
+        tape never observed the symbol, which is exactly one or two minutes of
+        a quiet name. The venue holds a bar for those minutes, so the session
+        is drawn complete and every candle on it is the venue's own: nothing
+        here is invented, and a minute added or widened is named in the notes.
+        """
+        if self._grid_complete(session, bars):
+            # Every closed minute is held: nothing to ask for.
+            return bars
+        venue = self._venue_grid(symbol, session, fetch=fetch)
+        if not venue:
+            return bars
+        merged, added, widened = merge_venue_minutes(bars, venue)
+        if not added and not widened:
+            return bars
+        self._venue_fill[(session.isoformat(), symbol)] = (added, widened)
+        if tape is not None:
+            mark = "the venue's own minute history"
+            tape.notes[:] = [line for line in tape.notes if mark not in line]
+            said = []
+            if added:
+                said.append(f"for {symbol}, {added} minute(s) this recording "
+                            f"does not hold were taken from {mark}, so the "
+                            f"session has no hole")
+            if widened:
+                said.append(f"for {symbol}, {widened} minute(s) took the "
+                            f"venue's own high or low, so the day's range is "
+                            f"the venue's")
+            tape.notes.append("; ".join(said))
+        return merged
+
+    def _grid_complete(self, session: date, bars: list[Bar]) -> bool:
+        """True when every minute that has already closed holds a bar.
+
+        A session runs in bands - an opening band and an afternoon band - so
+        the law's grid for today runs past the minutes that have happened.
+        Only closed minutes are expected, and each one is looked for by name:
+        a count cannot tell a minute that is held from one that was skipped.
+        """
+        try:
+            grid = ladder.expected_minutes_for(session)
+        except (ValueError, TypeError):
+            return False
+        if not grid:
+            return False
+        now = self._clock()
+        closed = [moment for moment in grid
+                  if moment + timedelta(minutes=1) <= now]
+        if not closed:
+            return False
+        try:
+            held = {datetime.fromisoformat(bar.t) for bar in bars}
+        except ValueError:
+            return False
+        return all(moment in held for moment in closed)
 
     def _with_live_minutes(self, symbol: str, session: date,
                            archived: list[Bar]) -> list[Bar]:

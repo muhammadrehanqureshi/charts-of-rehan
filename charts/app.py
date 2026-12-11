@@ -187,7 +187,11 @@ def _source_for(args, clock=None):
             cache_path=cache_path,
             pane_cache_path=(cache_path.parent / "panes.sqlite3"
                              if cache_path is not None else None),
-            day=args.day or None)
+            day=args.day or None,
+            # A quiet minute leaves no print, so the recording can hold a
+            # hole the venue's own minute history closes. Only the service
+            # asks for it: a one-shot command reads what is on disk.
+            venue_fill=_serving(args))
     if args.source == "portal":
         return SOURCES["portal"](clock=clock)
     return ReplaySource(symbols=_symbols(args.symbols) or ["REPLAY1", "REPLAY2"],
