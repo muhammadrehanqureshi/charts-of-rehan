@@ -262,6 +262,13 @@ class TapeBars:
     #: venue itself reports for the day. A count above zero means the parse or
     #: the wire is wrong, so it is reported rather than swallowed.
     venue_extreme_violations: int = 0
+    #: The venue's own published day high and low per symbol: the highest and
+    #: the lowest it reported at any moment of this session. A bar can only
+    #: reach a price the tape saw printed, so a day low that printed in a
+    #: minute the recorder missed is still the venue's day low, and these two
+    #: numbers are what the broker's own screen shows.
+    day_high: dict[str, float] = field(default_factory=dict)
+    day_low: dict[str, float] = field(default_factory=dict)
     source: str = SOURCE
     notes: list[str] = field(default_factory=list)
 
@@ -308,6 +315,7 @@ class TapeBars:
             "started_after_open": list(self.started_after_open[:20]),
             "started_after_open_count": len(self.started_after_open),
             "venue_extreme_violations": self.venue_extreme_violations,
+            "venue_day_extreme_symbols": len(self.day_high),
             "hole_symbols": list(self.hole_symbols[:20]),
             "hole_symbol_count": len(self.hole_symbols),
             "notes": list(self.notes),
@@ -837,6 +845,12 @@ def build(path: Path, symbols: Iterable[str], as_of: datetime,
                 fill += timedelta(seconds=config.BAR_SECONDS)
         tape.bars[symbol] = rows
 
+    # The venue's own day range, kept per symbol so a reader can compare its
+    # bars with the numbers the broker's screen prints. It is the venue's
+    # report, not this module's measurement, and it is named as such.
+    tape.day_high = dict(venue_high)
+    tape.day_low = dict(venue_low)
+
     for symbol, rows in tape.bars.items():
         high = venue_high.get(symbol)
         low = venue_low.get(symbol)
@@ -909,7 +923,9 @@ def _note(tape: TapeBars) -> None:
         tape.notes.append(
             f"{len(tape.hole_symbols)} symbol(s) hold a hole wider than "
             f"{config.TAPE_CARRY_MAX_GAP_SECONDS / 60:.0f} minutes of live tape; "
-            f"the hole is kept so no flat line stands in for a stopped capture"
+            f"the hole is kept in this build so no flat line stands in for a "
+            f"stopped capture, though a chart of one scrip fills it from the "
+            f"venue's own minute history"
         )
 
 
