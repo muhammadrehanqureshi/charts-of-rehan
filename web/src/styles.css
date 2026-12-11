@@ -6960,3 +6960,247 @@ body,
 .iq__chg--flat {
   color: var(--muted);
 }
+
+/* ================================================ 2027 · NINE · the owner's list
+ * Six changes the owner named from his own screenshots, each at its cause.
+ *
+ *   1. The strip above the chart named the exchange ("PSX") and the session
+ *      ("LIVE SESSION"). Both are gone; it states the scrip, the price and the
+ *      move, and nothing else.
+ *   2. The move carried two reds: the badge's text was a light red and its
+ *      fill a darker tint. It is one flat red now - the red the falling candle
+ *      uses - and the same red on the tile's move.
+ *   3. The order book, the prints and every figure tile on the right were the
+ *      only grey cards left. They are the plate's black now, with one hairline.
+ *   4. The chart's top corners were rounded by the glass frame. All four are
+ *      square; the light wash that falls from the top-left corner stays, since
+ *      the owner asked for it by name.
+ *   5. The active watchlist row, the selected timeframe, the open Indicators
+ *      button and the small icon buttons carried a blue-violet wash. They are
+ *      neutral now.
+ *   6. A study's name was clipped by its own capsule. The chip no longer
+ *      shrinks, and the name has room and air inside it.
+ */
+
+/* ---- 1 and 3: the strip and the tiles ---- */
+
+.iq {
+  /* Two children now, so the figures take the free column instead of the
+     second of three. */
+  grid-template-columns: auto minmax(0, 1fr);
+}
+
+/* The right-hand cards were still glass: a white film over the pane. Black,
+ * one hairline, no shadow - the same material as the plate and the tool
+ * bars. The ask and bid rows keep their side tint, because that tint is a
+ * fact about the book, not decoration. */
+.detail__bookwrap,
+.sides,
+.tape,
+.depth,
+.sides__col,
+.detail__stats,
+.detail__stats--flow,
+.watchlist__head {
+  background-color: #000000;
+  background-image: none;
+  box-shadow: none;
+}
+
+.detail__bookwrap,
+.sides,
+.tape,
+.detail__stats {
+  border-color: #1a1a1a;
+}
+
+.detail__stats--flow {
+  background-color: #000000 !important;
+}
+
+.depth {
+  border-color: #1a1a1a;
+  box-shadow: none;
+}
+
+.depth__head {
+  background-color: #080808;
+  border-color: #1a1a1a;
+}
+
+.depth__mid {
+  background-color: #080808;
+  border-color: #1a1a1a;
+}
+
+/* The two print columns keep their green and red edge: that colour names the
+ * side, and the request was about the grey card behind it. */
+.sides__col {
+  box-shadow: none;
+}
+
+/* ---- 2: one red on the move ---- */
+
+.iq__chg--down,
+.detail__chg--down {
+  color: var(--down);
+  background: none;
+  box-shadow: none;
+}
+
+.iq__chg--up,
+.detail__chg--up {
+  color: var(--up);
+  background: none;
+  box-shadow: none;
+}
+
+/* The percent was held at 85% opacity, which printed a second, paler red
+   beside the signed figure. */
+.iq__pct {
+  opacity: 1;
+}
+
+/* The tile's move was a bordered pill: another shade of red by definition.
+   It is text now, with the arrow the strip already carries. */
+.detail__chg {
+  padding: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  font-size: 12px;
+}
+
+.detail__arrow {
+  font-size: 9px;
+}
+
+/* ---- 4: square chart, washed corner kept ---- */
+
+.app__main,
+.chart,
+.tv-chart,
+.chart::before {
+  border-radius: 0;
+}
+
+/* ---- 5: no violet on a chosen control ---- */
+
+.wrow--active,
+.wrow--active th.wrow__cell,
+.wrow--active td.wrow__cell {
+  background-image: none;
+  background-color: #121212;
+  box-shadow: none;
+}
+
+.wrow--active th.wrow__cell {
+  box-shadow: inset 2px 0 0 #d1d4dc;
+}
+
+.toolbar__chip--on {
+  border-color: #3a3a3a;
+  background-image: none;
+  background-color: #1c1c1c;
+  color: #ffffff;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1);
+}
+
+.toolbar__chip--on:hover {
+  border-color: #4a4a4a;
+  background-color: #242424;
+}
+
+.toolbar__menu--on,
+.toolbar__icon--on,
+.tv-rail__tool--on {
+  border-color: #3a3a3a;
+  background-image: none;
+  background-color: #1c1c1c;
+  color: #ffffff;
+  box-shadow: none;
+}
+
+.tv-rail__tool--on:hover:not(:disabled) {
+  background: #262626;
+}
+
+/* The small icon buttons - remove, add, search - were painted with the accent
+   gradient at all times, lit or not. They are quiet until the pointer finds
+   them. */
+.wrow__remove,
+.watchlist__add,
+.watchlist__toggle {
+  background-image: none;
+  background-color: transparent;
+  box-shadow: none;
+}
+
+.wrow__remove:hover:not(:disabled),
+.watchlist__add:hover,
+.watchlist__toggle:hover {
+  background-image: none;
+  background-color: #1c1c1c;
+  box-shadow: none;
+}
+
+.indicators__count {
+  border-color: #2b2b2b;
+  background-image: none;
+  background-color: #101010;
+  color: #9aa3b5;
+  box-shadow: none;
+}
+
+/* the study's Pane tag is a word, not a blue badge */
+.indicator__pane {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: var(--t-4);
+  box-shadow: none;
+}
+
+/* ---- 6: a study name has room in its capsule ---- */
+
+.indicators__list {
+  gap: 7px;
+}
+
+.indicators .indicator {
+  /* A flex child shrinks by default, so a long name was squeezed under the
+     switch beside it. The chip keeps its natural width and the strip scrolls
+     instead. */
+  flex: 0 0 auto;
+  height: 30px;
+  gap: 7px;
+  padding: 0 5px 0 11px;
+}
+
+.indicators .indicator__title {
+  flex: 0 0 auto;
+  font-size: 11px;
+  line-height: 1.25;
+  white-space: nowrap;
+}
+
+.indicators .indicator__pane,
+.indicators .indicator__toggle,
+.indicators .indicator__icon {
+  flex: 0 0 auto;
+}
+
+/* The active row's own hover state was a separate blue gradient; it takes the
+ * same neutral step as the resting row. */
+.wrow--active:hover,
+.wrow--active:hover th.wrow__cell,
+.wrow--active:hover td.wrow__cell {
+  background-image: none;
+  background-color: #171717;
+  box-shadow: none;
+}
+
+.wrow--active:hover th.wrow__cell {
+  box-shadow: inset 2px 0 0 #d1d4dc;
+}

@@ -282,6 +282,10 @@ export function Watchlist(props: WatchlistProps) {
   const bidShare = bookTotal > 0 ? bidSize / bookTotal * 100 : 50;
   const spread = book?.bid != null && book?.ask != null
     ? book.ask - book.bid : null;
+  // The tile's last price states its direction, the same way the strip above
+  // the chart does: "+" after a rise, "−" after a fall.
+  const detailSign = detailChange === null || detailChange.change === 0
+    ? "" : detailChange.change > 0 ? "+" : "−";
 
   return (
     <div className="watchpane">
@@ -445,18 +449,19 @@ export function Watchlist(props: WatchlistProps) {
           <>
             <div className="detail__who">
               <span className="detail__symbol">{detail.symbol}</span>
-              <span className="detail__market">
-                {detail.index === true ? "INDEX · PSX" : "PSX"}
-              </span>
             </div>
             <p className="detail__price">
               {detail.close === null
                 ? <span className="detail__absent">No price this session</span>
-                : formatPrice(detail.close)}
+                : `${detailSign}${formatPrice(detail.close)}`}
               {detailChange !== null && detail.close !== null ? (
                 <span className={detailChange.change < 0
                   ? "detail__chg detail__chg--down"
                   : "detail__chg detail__chg--up"}>
+                  <span className="detail__arrow" aria-hidden="true">
+                    {detailChange.change > 0
+                      ? "▲" : detailChange.change < 0 ? "▼" : "•"}
+                  </span>
                   {" "}{detailChange.change.toFixed(2)}{" "}
                   ({detailChange.percent >= 0 ? "+" : ""}
                   {detailChange.percent.toFixed(2)}%)
