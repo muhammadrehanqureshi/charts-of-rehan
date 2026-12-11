@@ -33,6 +33,7 @@ Usage::
 
     python -m charts.scstrade import --days 20
     python -m charts.scstrade import --days 60 --symbols PRL OGDC
+    python -m charts.scstrade repair --days 30
     python -m charts.scstrade show PRL
 
 The archive is local runtime data and is never committed.
@@ -438,17 +439,91 @@ def _assemble(day: date, stage: Path, archive: SessionArchive) -> dict:
             "bars": summary.bars}
 
 
+#: A finished session counts as whole when its best-covered scrip holds this
+#: share of the minutes the session law expects. A recorder dropout stops
+#: every scrip in the same minute, so the best-covered scrip measures the day;
+#: a scrip that simply did not trade stays its own affair.
+WHOLE_SESSION_SHARE = 0.95
+
+
+def session_share(archive: SessionArchive, day: date) -> float:
+    """The best-covered scrip's share of the minutes this session expects."""
+    expected = len(expected_minutes_for(day))
+    if not expected:
+        return 0.0
+    folder = archive.day_dir(day)
+    if not folder.is_dir():
+        return 0.0
+    best = 0
+    for path in folder.glob("*.ndjson"):
+        try:
+            with path.open("r", encoding="utf-8") as handle:
+                held = sum(1 for line in handle if line.strip())
+        except OSError:
+            continue
+        if held > best:
+            best = held
+    return best / expected
+
+
+def thin_sessions(days: int = 30, *, archive_dir: Path | str | None = None,
+                  share: float = WHOLE_SESSION_SHARE,
+                  today: date | None = None) -> list[date]:
+    """The archived sessions whose capture stopped before the close."""
+    archive = SessionArchive(archive_dir or DEFAULT_ARCHIVE_DIR)
+    now = today or law.now_karachi().date()
+    held: list[date] = []
+    for text in sorted(archive.days())[-max(1, days):]:
+        day = date.fromisoformat(text)
+        if day < now and session_share(archive, day) < share:
+            held.append(day)
+    return held
+
+
+def repair_history(*, days: int = 30, symbols: list[str] | None = None,
+                   archive_dir: Path | str | None = None,
+                   stage_dir: Path | str | None = None,
+                   today: date | None = None,
+                   share: float = WHOLE_SESSION_SHARE,
+                   progress=None) -> dict:
+    """Re-bank the finished sessions a recorder dropout left partly captured.
+
+    The venue's portal cannot be read after the next open, and the recorder's
+    own capture is missing the minutes it never saw, so the datafeed's whole
+    series is the only complete copy of such a day left. A day that is
+    already whole is never touched, and a run with nothing thin fetches
+    nothing.
+    """
+    thin = thin_sessions(days, archive_dir=archive_dir, share=share,
+                         today=today)
+    if not thin:
+        if progress:
+            progress(f"no thin session in the newest {days}")
+        return {"thin": [], "written": []}
+    if progress:
+        progress("thin session(s): "
+                 + ", ".join(day.isoformat() for day in thin))
+    summary = import_history(symbols, days=len(thin), only=thin,
+                             archive_dir=archive_dir, stage_dir=stage_dir,
+                             today=today, progress=progress)
+    return {"thin": [day.isoformat() for day in thin],
+            "written": summary["written"]}
+
+
 def import_history(symbols: list[str] | None = None, *, days: int = 20,
                    archive_dir: Path | str | None = None,
                    stage_dir: Path | str | None = None,
                    today: date | None = None,
+                   only: list[date] | None = None,
                    progress=None) -> dict:
     """Bank the newest finished sessions' minute bars into the archive.
 
     ``days`` counts sessions back from the newest finished one, not calendar
     days: a weekend is not a session and must not shrink the history. Every
     symbol is fetched once for the whole window and staged, then each session
-    is written whole.
+    is written whole. ``only`` names the sessions instead: the repair pass
+    hands over exactly the days a dropout left thin, and no other day is
+    rewritten.
     """
     wanted = [item.strip().upper() for item in
               (symbols if symbols is not None else universe())
@@ -463,13 +538,17 @@ def import_history(symbols: list[str] | None = None, *, days: int = 20,
     if newest == now.date() and law.session_bands(newest):
         newest -= timedelta(days=1)
     sessions: list[date] = []
-    cursor = newest
-    while len(sessions) < max(1, days):
-        if law.session_bands(cursor) and cursor < now.date():
-            sessions.append(cursor)
-        cursor -= timedelta(days=1)
-        if (newest - cursor).days > days * 4 + 30:
-            break
+    if only is not None:
+        sessions = sorted({day for day in only
+                           if law.session_bands(day) and day < now.date()})
+    else:
+        cursor = newest
+        while len(sessions) < max(1, days):
+            if law.session_bands(cursor) and cursor < now.date():
+                sessions.append(cursor)
+            cursor -= timedelta(days=1)
+            if (newest - cursor).days > days * 4 + 30:
+                break
     # The archive is part of the same ten-year window: a day older than the
     # anniversary is never banked, so it can never be served either.
     floor = decade_start(newest)
@@ -536,6 +615,16 @@ def main(argv: list[str] | None = None) -> int:
     take.add_argument("--symbols", nargs="*", default=None,
                       help="scrips to import (default: the KMIALL universe)")
     take.add_argument("--archive-dir", type=Path, default=None)
+    mend = commands.add_parser("repair", help="re-bank the sessions a "
+                               "recorder dropout left thin")
+    mend.add_argument("--days", type=int, default=30,
+                      help="newest archived sessions to check (default: 30)")
+    mend.add_argument("--symbols", nargs="*", default=None,
+                      help="scrips to import (default: the KMIALL universe)")
+    mend.add_argument("--share", type=float, default=WHOLE_SESSION_SHARE,
+                      help="share of the session's minutes a whole day "
+                           "holds (default: 0.95)")
+    mend.add_argument("--archive-dir", type=Path, default=None)
     show = commands.add_parser("show", help="one scrip's staged minutes")
     show.add_argument("symbol")
     show.add_argument("--days", type=int, default=1)
@@ -558,6 +647,22 @@ def main(argv: list[str] | None = None) -> int:
             if bars:
                 print(f"{day} {len(bars)} minute(s) "
                       f"{bars[0].t[11:16]}..{bars[-1].t[11:16]}")
+        return 0
+
+    if args.command == "repair":
+        try:
+            summary = repair_history(days=args.days, symbols=args.symbols,
+                                     archive_dir=args.archive_dir,
+                                     share=args.share,
+                                     progress=lambda line: print(line,
+                                                                 flush=True))
+        except (OSError, ValueError) as exc:
+            print(f"repair refused: {exc}", file=sys.stderr)
+            return 1
+        if not summary["thin"]:
+            return 0
+        print(f"repaired {len(summary['written'])} of "
+              f"{len(summary['thin'])} thin session(s)")
         return 0
 
     if args.command == "deep":
