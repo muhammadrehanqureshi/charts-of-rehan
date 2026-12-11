@@ -217,14 +217,12 @@ export function DrawToolRail(props: DrawToolRailProps) {
   return (
     <nav className="tv-rail" aria-label="Drawing tools">
       {button(tool === "cursor", "cursor", TOOLS[0]!.label, () => pick("cursor"))}
-      <div className="tv-rail__sep" aria-hidden="true" />
       {TOOLS.slice(1).map((entry) => button(
         tool === entry.tool,
         entry.tool,
         entry.label,
         () => pick(entry.tool),
       ))}
-      <div className="tv-rail__sep" aria-hidden="true" />
       {button(
         false,
         "measure",
@@ -243,7 +241,6 @@ export function DrawToolRail(props: DrawToolRailProps) {
         "m",
         saved ? "tv-rail__tool--saved" : "",
       )}
-      <div className="tv-rail__gap" aria-hidden="true" />
       {button(
         hidden,
         "eye",

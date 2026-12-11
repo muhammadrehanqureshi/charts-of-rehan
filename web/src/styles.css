@@ -6663,3 +6663,300 @@ body::before {
   background: rgba(255, 255, 255, 0.09);
   color: var(--t-1);
 }
+
+/* ================================================= 2027 · SEVEN · black
+ * One surface for the whole build: the plate's own black.
+ *
+ * The owner's verdict on 2026-12-11 was blunt - the chart is black, he likes
+ * that, and the tool bars and panes around it were grey. They were grey for a
+ * reason that reads well in a doc and badly on a screen: the GLASS section
+ * above lights every pane with a 7.5% white fill, paints a white sheen over
+ * it, blurs whatever is behind it and adds a rim highlight. Over a black page
+ * those four layers add up to the mauve-grey the panes had.
+ *
+ * So this section takes the glass apart rather than arguing with it. The
+ * tokens are restated as opaque darks, the sheen, rim, drop shadow and blur
+ * are turned off, the noise grain behind the panes is removed, and the three
+ * big surfaces - both tool bars, the three panes - are set to the same black
+ * as the chart plate. Separation comes from a single hairline, the way the
+ * plate is separated from everything else.
+ *
+ * Five details ride with it, all from the owner's screenshots:
+ *   1. the left drawing rail spaced its icons unevenly, because two separator
+ *      lines and one spacer carried margins of their own. Both are gone; the
+ *      rail is a flex column with one fixed gap;
+ *   2. today in the session calendar was marked with a green dot under the
+ *      number. The dot is gone; the day's own cell is highlighted;
+ *   3. the instrument header's five figures each started after a label of a
+ *      different width, so the numbers zigzagged. The label is a fixed column
+ *      now, and every number starts on the same vertical line;
+ *   4. the move's badge was a red filled pill. It is coloured text now: the
+ *      numbers above the chart carry no boxes.
+ */
+
+
+/* ---- 1: the material is not glass any more ---- */
+
+:root {
+  --glass-fill: #000000;
+  --glass-fill-2: #080808;
+  --glass-fill-3: #0d0d0d;
+  --glass-line: #1a1a1a;
+  --glass-line-2: #262626;
+  --glass-sheen: none;
+  --glass-rim: none;
+  --glass-drop: none;
+  --glass-blur: none;
+  --glass-blur-sm: none;
+}
+
+/* the grain only existed to be refracted by the blur that is now gone */
+body::before {
+  content: none;
+  display: none;
+}
+
+html,
+body,
+.app {
+  background-color: #000000;
+}
+
+/* the two tool bars: black, and held apart from the body by one hairline */
+.toolbar,
+.indicators {
+  border-bottom: 1px solid #1a1a1a;
+  background-color: #000000;
+  background-image: none;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+/* the panes: the plate's black, one hairline, no lift */
+.tv-rail,
+.watchlist,
+.detail,
+.app__main {
+  border: 1px solid #1a1a1a;
+  background-color: #000000;
+  background-image: none;
+  background-blend-mode: normal;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+.watchlist,
+.detail {
+  border-color: #1a1a1a;
+  border-top-color: #1a1a1a;
+}
+
+.tv-rail,
+.app__main {
+  border-top-color: #1a1a1a;
+}
+
+/* cards inside the panes were the same 7% white as the panes themselves,
+ * which is why a watchlist row, a depth column and a study chip each sat on
+ * their own grey tile. They keep a fill - a card must be a card - but it is
+ * a near-black, not a wash. */
+.depth,
+.sides__col,
+.tape,
+.watchlist__head,
+.screener,
+.indicators__select,
+.indicators__add,
+.indicators__reset,
+.indicator,
+.toolbar__symbol,
+.toolbar__icon,
+.indicators .indicator.indicator--off {
+  background-color: #080808;
+}
+
+.iq {
+  border-bottom: 1px solid #1a1a1a;
+  background: #000000;
+  background-image: none;
+  box-shadow: none;
+}
+
+/* the timeframe capsule and the small controls: a hairline on black */
+.tf,
+.tf__group,
+.timeframes,
+.toolbar__day,
+.cal__latest {
+  background-color: #080808;
+  background-image: none;
+  border-color: #1f1f1f;
+  box-shadow: none;
+}
+
+.toolbar__day:hover,
+.cal__latest:hover {
+  border-color: #333333;
+  background-color: #101010;
+}
+
+.toolbar__day--on {
+  border-color: rgba(112, 152, 255, 0.55);
+  background-color: rgba(77, 124, 255, 0.18);
+  box-shadow: none;
+}
+
+/* the watchlist's sticky head was blurred over the rows; flat now */
+.watchlist__table thead th {
+  background-color: #000000;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+.sides__colhead {
+  background-color: #050505;
+}
+
+/* a hovered row still needs to be seen without going grey */
+.wrow:hover {
+  background-color: #0d0d0d;
+  box-shadow: inset 0 0 0 1px #1f1f1f;
+}
+
+
+/* ---- 2: the drawing rail - one icon, one gap, no rules ---- */
+
+.tv-rail {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  width: 42px;
+  padding: 8px 6px;
+  border: 0;
+  border-right: 1px solid #1a1a1a;
+  border-radius: 0;
+  background: #000000;
+}
+
+/* Kept as a hard off switch: nothing draws a separator or a spacer in the
+ * rail any more, and no future markup should bring one back by accident. */
+.tv-rail__sep,
+.tv-rail__gap {
+  display: none;
+}
+
+.tv-rail__tool {
+  flex: 0 0 auto;
+  width: 100%;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.tv-rail__tool:hover:not(:disabled) {
+  background: #111111;
+  color: var(--text);
+}
+
+.tv-rail__tool--on {
+  background: rgba(77, 124, 255, 0.22);
+  color: #dbe4ff;
+}
+
+.tv-rail__tool--on:hover:not(:disabled) {
+  background: rgba(77, 124, 255, 0.3);
+}
+
+
+/* ---- 3: the calendar marks today with the day itself ---- */
+
+.cal__dot {
+  display: none;
+}
+
+.cal__day--today {
+  border-color: #303030;
+  background: #0e0e0e;
+  color: #ffffff;
+  font-weight: 700;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+
+.cal__day--today:hover {
+  border-color: rgba(112, 152, 255, 0.6);
+  background: rgba(77, 124, 255, 0.2);
+}
+
+/* the day the chart is drawing is still the loudest cell in the month */
+.cal__day--today[aria-pressed="true"],
+.cal__day[aria-pressed="true"] {
+  border-color: rgba(112, 152, 255, 0.8);
+  background: rgba(77, 124, 255, 0.26);
+  color: #ffffff;
+}
+
+
+/* ---- 4: the header's figures share one column ---- */
+
+.iq__stats > div {
+  align-items: baseline;
+  gap: 6px;
+  padding: 0 12px;
+  border-left: 1px solid #1a1a1a;
+}
+
+.iq__stats > div:first-child {
+  padding-left: 0;
+}
+
+/* One label column for every cell: a caption is right-aligned in its own
+ * fixed 42px, so the five numbers begin on one vertical line instead of
+ * after five different word widths. */
+.iq__stats dt {
+  display: inline-block;
+  min-width: 42px;
+  text-align: right;
+}
+
+.iq__stats dd {
+  min-width: 0;
+  text-align: left;
+}
+
+/* ---- 5: the move is text, not a filled badge ---- */
+
+.iq__chg {
+  padding: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+}
+
+.iq__chg--up,
+.iq__chg--down,
+.iq__chg--flat {
+  background: none;
+  box-shadow: none;
+}
+
+.iq__chg--up {
+  color: #2ee0a8;
+}
+
+.iq__chg--down {
+  color: #ff6572;
+}
+
+.iq__chg--flat {
+  color: var(--muted);
+}

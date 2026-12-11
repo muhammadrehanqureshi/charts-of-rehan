@@ -93,6 +93,34 @@ class MonotonicVolumeTest(unittest.TestCase):
                              + values["unclear"], values["total"])
             previous = values
 
+    def test_a_print_that_arrives_after_the_band_lands_in_its_own_minute(self):
+        """The venue's closing print must not fall out of the session.
+
+        On 2026-12-11 the last PRL print of the morning band, 80.16 at
+        11:59:55, reached the recorder a few seconds after 12:00. Dated by
+        its arrival it sat outside every band and was dropped, so the chart
+        closed at 80.08 while the broker's terminal read 80.16. A row that
+        arrives outside the bands but carries a print clock inside them
+        belongs to the print's minute.
+        """
+        friday = datetime.fromisoformat("2026-12-11T00:00:00+05:00").date()
+        before = datetime.fromisoformat("2026-12-11T11:59:46+05:00")
+        after = datetime.fromisoformat("2026-12-11T12:00:05+05:00")
+        closing = tick(1667692, 80.16, after)
+        closing["tick_time"] = "11:59:55"
+        self.capture = self.tmp / "capture_20261211.ndjson"
+        self.capture.write_text("\n".join(json.dumps(record) for record in (
+            frame(before, tick(1667692, 80.08, before)),
+            frame(after, closing),
+        )) + "\n", encoding="utf-8")
+        as_of = datetime.fromisoformat("2026-12-11T12:30:00+05:00")
+        tape = tape_bars.build(self.capture, ["OGDC"], as_of, day=friday)
+        minutes = tape.bars["OGDC"]
+        self.assertEqual([bar.timestamp.strftime("%H:%M") for bar in minutes],
+                         ["11:59"])
+        self.assertEqual(minutes[-1].close, 80.16)
+        self.assertEqual(minutes[-1].high, 80.16)
+
     def test_prints_and_delta_folds_use_the_same_high_water_mark(self):
         self.capture.write_text(
             "\n".join(json.dumps(record) for record in records()) + "\n",
