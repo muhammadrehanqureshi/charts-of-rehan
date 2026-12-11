@@ -4,9 +4,17 @@
  * A terminal states the instrument before it draws anything. This strip sits
  * above the candles and reads left to right in the order a trader asks:
  * which scrip, then the last price and its move against the previous close,
- * then the session's own open, high, low, close, previous close and volume. The
- * day's range lives in the detail card, which has the room to draw it; a
- * second one here only repeated the high and low on its left and right.
+ * then the session's own open, high, low, close, previous close and volume.
+ * The day's range lives in the detail card, which has the room to draw it.
+ *
+ * The owner asked for one thing only on this line: the scrip name, the price
+ * and the move. The exchange badge and the session label are gone, so the
+ * board market is named nowhere above the candles.
+ *
+ * The price carries its direction as a leading sign, and the move leads with
+ * an arrow: a rising price prints "+80.16 ▲ +1.20 +1.52%", a falling one
+ * prints "−80.16 ▼ −1.20 −1.47%". One red, the same red the falling candle
+ * uses, is the only red in the strip.
  *
  * Every number here is measured output: the prices are the tape's, the change
  * base is the previous session's close from the daily store, and the volume is
@@ -36,7 +44,7 @@ string {
 }
 
 export function InstrumentHeader(props: InstrumentHeaderProps) {
-  const { symbol, row, flow, live, loading } = props;
+  const { symbol, row, flow, loading } = props;
   const change = sessionChange(row);
   const close = row?.close ?? null;
   const low = row?.low ?? null;
@@ -45,24 +53,22 @@ export function InstrumentHeader(props: InstrumentHeaderProps) {
   const tone = change === null || change.change === 0
     ? "iq__chg--flat"
     : change.change > 0 ? "iq__chg--up" : "iq__chg--down";
+  // The price states which way the session went: "+" after a rise, "−" after
+  // a fall, and no sign when there is no base to measure against.
+  const sign = change === null || change.change === 0
+    ? "" : change.change > 0 ? "+" : "−";
 
   return (
     <section className="iq" aria-label="Instrument">
       <div className="iq__id">
         <h1 className="iq__sym">{symbol.length > 0 ? symbol : "—"}</h1>
-        <div className="iq__meta">
-          <span className="iq__tag">
-            {row?.index === true ? "Index" : "PSX"}
-          </span>
-          <span className={live ? "iq__mini iq__mini--live" : "iq__mini"}>
-            {live ? "Live session" : "Stored session"}
-          </span>
-        </div>
       </div>
 
       <div className="iq__quote">
         <span className="iq__price">
-          {close === null ? (loading ? "…" : "–") : formatPrice(close)}
+          {close === null
+            ? (loading ? "…" : "–")
+            : `${sign}${formatPrice(close)}`}
         </span>
         {change === null ? (
           <span className="iq__chg iq__chg--flat">No change base</span>
