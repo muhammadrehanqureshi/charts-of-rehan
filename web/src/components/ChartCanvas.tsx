@@ -764,6 +764,12 @@ export function ChartCanvas(props: ChartCanvasProps) {
       },
       // The owner's plate: candles, and nothing ruling the space behind them.
       grid: { vertLines: { visible: false }, horzLines: { visible: false } },
+      // The hover labels are off. The engine draws a crosshair label in the
+      // axis gutter UNDER the axis' own tick and price labels, so the two
+      // printed on top of each other: "10 Dec 12:32" over the tick "10 Dec",
+      // and the price over the last price tag. A hovered candle already says
+      // when and at what price in the readout and the tooltip, so the axis
+      // keeps one label - its own - instead of two stacked ones.
       crosshair: {
         mode: CrosshairMode.Normal,
         vertLine: {
@@ -771,12 +777,14 @@ export function ChartCanvas(props: ChartCanvasProps) {
           width: 1,
           style: LineStyle.Dashed,
           labelBackgroundColor: tokens.labelBack,
+          labelVisible: false,
         },
         horzLine: {
           color: tokens.crosshair,
           width: 1,
           style: LineStyle.Dashed,
           labelBackgroundColor: tokens.labelBack,
+          labelVisible: false,
         },
       },
       rightPriceScale: {

@@ -225,7 +225,8 @@ export function SessionCalendar(props: SessionCalendarProps) {
                 <button
                   key={key}
                   type="button"
-                  className={`cal__day cal__day--${level}`}
+                  className={`cal__day cal__day--${level}`
+                    + (isToday ? " cal__day--today" : "")}
                   disabled={row === undefined}
                   aria-pressed={isDrawn}
                   aria-label={row === undefined
@@ -240,7 +241,6 @@ export function SessionCalendar(props: SessionCalendarProps) {
                   }}
                 >
                   <span className="cal__num">{day}</span>
-                  {isToday ? <span className="cal__dot" aria-hidden="true" /> : null}
                 </button>
               );
             })}

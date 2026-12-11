@@ -77,6 +77,7 @@ from src.data.sessions import (  # noqa: E402
     KARACHI,
     is_trading_day,
     open_time,
+    session_bands,
 )
 
 #: The label that travels with every bar built here, into the quality report
@@ -113,23 +114,29 @@ def _number(value) -> float | None:
     return number if math.isfinite(number) else None
 
 
-def _moment(row: Mapping, day: date) -> datetime | None:
-    """When the tape held this row: its arrival stamp, else its print clock.
+#: One day's band clock, read once and kept: `_moment` runs per row.
+_BANDS: dict[date, tuple[tuple[time, time], ...]] = {}
 
-    The arrival stamp is the honest clock for a bar. The print clock is the
-    time of the symbol's last trade, which on a quiet name can be hours old,
-    and the row in hand is a genuine observation now: it is what the venue's
-    own counter is measured against.
-    """
-    arrived = str(row.get("capture_ts") or "").strip()
-    if arrived:
-        try:
-            moment = datetime.fromisoformat(arrived)
-        except ValueError:
-            moment = None
-        if moment is not None:
-            return (moment.astimezone(KARACHI) if moment.tzinfo
-                    else moment.replace(tzinfo=KARACHI))
+
+def _bands(day: date) -> tuple[tuple[time, time], ...]:
+    found = _BANDS.get(day)
+    if found is None:
+        found = tuple((time(*band[0]), time(*band[1]))
+                      for band in session_bands(day))
+        _BANDS[day] = found
+    return found
+
+
+def _inside(moment: datetime, day: date) -> bool:
+    """Is this instant inside one of the session's trading bands?"""
+    if moment.date() != day:
+        return False
+    clock = moment.time()
+    return any(start <= clock < end for start, end in _bands(day))
+
+
+def _printed(row: Mapping, day: date) -> datetime | None:
+    """The venue's own clock on this row: when the symbol last printed."""
     printed = str(row.get("tick_time") or "").strip()
     for pattern in ("%H:%M:%S", "%H:%M"):
         try:
@@ -138,6 +145,47 @@ def _moment(row: Mapping, day: date) -> datetime | None:
             continue
         return datetime.combine(day, clock, tzinfo=KARACHI)
     return None
+
+
+def _moment(row: Mapping, day: date) -> datetime | None:
+    """When the tape held this row: its arrival stamp, else its print clock.
+
+    The arrival stamp is the honest clock for a bar. The print clock is the
+    time of the symbol's last trade, which on a quiet name can be hours old,
+    and the row in hand is a genuine observation now: it is what the venue's
+    own counter is measured against.
+
+    The one exception is the session's own closing print. The venue stamps
+    the last trade of a band, then delivers the row in the pause that follows
+    it: on 2026-12-11 the 11:59:55 print of PRL arrived after 12:00 and, dated
+    by its arrival, fell outside every band and was dropped. The chart closed
+    at 80.08 while the broker's terminal read 80.16. A row that arrives
+    outside the bands but carries a print clock inside them belongs to that
+    print's minute, so it is dated by the print.
+    """
+    arrived = str(row.get("capture_ts") or "").strip()
+    if arrived:
+        try:
+            moment = datetime.fromisoformat(arrived)
+        except ValueError:
+            moment = None
+        if moment is not None:
+            if moment.tzinfo is None:
+                moment = moment.replace(tzinfo=KARACHI)
+            else:
+                moment = moment.astimezone(KARACHI)
+            if _inside(moment, day):
+                return moment
+            # Only a row that arrived ON this day can belong to a print of it.
+            # A caller can hand a capture from another day (the daily rung
+            # falls back to whatever file it finds), and that row's print
+            # clock says nothing about the day being built.
+            printed = _printed(row, day)
+            if (moment.date() == day and printed is not None
+                    and _inside(printed, day)):
+                return printed
+            return moment
+    return _printed(row, day)
 
 
 def _repeats(row: Mapping, previous: Mapping | None) -> bool:
