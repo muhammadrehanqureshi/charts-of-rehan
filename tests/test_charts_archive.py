@@ -517,6 +517,27 @@ class AnyDayServingTest(ArchiveCase):
                                 if not row.get("index")),
                          ["FLOOR", "OGDC", "TOP"])
 
+    def test_a_chart_of_a_scrip_outside_the_band_is_refused(self):
+        """Owner order 2026-12-12: the scrip is gone, not only unlisted.
+
+        The band follows the newest price the deployment holds, so a scrip
+        that leaves it leaves every chart too, and one inside the band keeps
+        its chart. The answer moves with the market and the membership, with
+        no name list kept by hand.
+        """
+        self.universe.write_text(json.dumps(["OGDC", "HIGH"]), encoding="utf-8")
+        moment = MONDAY_OPEN + timedelta(minutes=1)
+        self.write_tape([frame(moment, tick("OGDC", 102.0, 1000, moment),
+                               tick("HIGH", 1201.0, 1000, moment))])
+        with self.patched_capture():
+            source = self.source()
+            with self.assertRaises(UpstreamError) as caught:
+                source.history("HIGH", "1m")
+            bars = source.history("OGDC", "1m")
+        self.assertEqual(caught.exception.category, UpstreamError.NOT_LISTED)
+        self.assertIn("17 to 1200 PKR", caught.exception.detail)
+        self.assertEqual(len(bars), 1)
+
     def test_the_plain_catalogue_judges_the_band_on_the_daily_store(self):
         """A list asked without facts is narrowed to the same band.
 

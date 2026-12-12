@@ -163,7 +163,7 @@ daily or intraday series is claimed from there.
 | source answers with no usable data | `EMPTY_ACK` recorded against the symbol, visible in `/api/health` and in the payload's notes |
 | repeated failures | circuit breaker refuses for its cooldown, `503 CIRCUIT_OPEN`, one probe per window |
 | missing `?symbol=` | `400 MISSING_SYMBOL` |
-| symbol outside the catalogue | `404 UNKNOWN_SYMBOL` |
+| symbol outside the catalogue, or outside the owner's 17 to 1200 PKR band | `404 UNKNOWN_SYMBOL` |
 | resolution the source does not serve | `400 UNSUPPORTED_RESOLUTION`, naming what it does serve |
 | malformed or inconsistent payload | `400 CONTRACT` with the sentence that says why |
 

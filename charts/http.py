@@ -131,6 +131,7 @@ class ChartHandler(BaseHTTPRequestHandler):
                 UpstreamError.SCHEMA_CHANGE: 502,
                 UpstreamError.RATE_LIMITED: 503,
                 UpstreamError.HTTP_ERROR: 502,
+                UpstreamError.NOT_LISTED: 404,
                 "CIRCUIT_OPEN": 503,
             }.get(exc.category, 502)
             self._send_json(error_body(exc.category, exc.detail), status=status,
@@ -201,9 +202,13 @@ class ChartHandler(BaseHTTPRequestHandler):
             self._send_error_json(400, "MISSING_SYMBOL",
                                   "add ?symbol=SYMBOL to the request")
             return None
-        if not self.state.store.has_symbol(symbol) and \
-                symbol not in {row["symbol"] for row in
-                               self.state.source.catalog()}:
+        # The catalogue is the one answer for what this deployment carries:
+        # it is already narrowed to the owner's price band and to the
+        # exchange's current membership. A symbol the store happens to hold a
+        # cached bar for is not enough, or a scrip that left the band would
+        # still serve its old chart.
+        if symbol not in {row["symbol"] for row in
+                          self.state.source.catalog()}:
             self._send_error_json(
                 404, "UNKNOWN_SYMBOL",
                 f"{symbol} is not in this service's universe")
