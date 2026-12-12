@@ -148,7 +148,7 @@ export const DEFINITIONS: readonly IndicatorDefinition[] = [
     // The one volume study on the plate: net volume, read as the tape's own
     // buyer/seller split. A second, raw-total volume pane only printed the
     // same sessions twice, so the catalogue keeps this one.
-    label: "Net volume",
+    label: "Net Volume",
     description: "Buy volume minus sell volume per bar, from the tape's own " +
       "counters, drawn as per-bar green/red bars.",
     placement: "pane",

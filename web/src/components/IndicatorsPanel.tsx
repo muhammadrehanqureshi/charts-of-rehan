@@ -161,9 +161,6 @@ export function IndicatorsPanel(
                   onClick={() => onOpen?.(spec.id)}
                 >
                   {shown}
-                  {spec.placement === "pane" ? (
-                    <span className="indicator__pane" aria-hidden="true">Pane</span>
-                  ) : null}
                 </button>
                 <button
                   type="button"

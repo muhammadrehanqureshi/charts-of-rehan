@@ -7204,3 +7204,115 @@ body,
 .wrow--active:hover th.wrow__cell {
   box-shadow: inset 2px 0 0 #d1d4dc;
 }
+
+/* ================================================ 2027 · TEN · the owner's list
+ * Four changes the owner named from his own screenshot, each at its cause.
+ *
+ *   1. The strip above the chart read name, then Prev/Open/High/Low/Close/
+ *      Volume, then the price at the far right. The price and its percent now
+ *      sit beside the scrip name, and the session's figures hold the right
+ *      edge, where a terminal puts the day's own numbers.
+ *   2. The study was called "Net volume", and its chip printed the word
+ *      "Pane". The name is "Net Volume" and the placement word is gone.
+ *   3. A chip was a capsule inside a capsule: the chip's border held a second
+ *      rounded frame - the study's own button, still carrying the strip's
+ *      control frame, fill and top highlight. The inner frame is removed, so
+ *      the only capsule on the strip is the chip itself.
+ *   4. The chip had 3px of room around a 30px line, which clipped a longer
+ *      name. It is 32px, with air at both ends of the name.
+ */
+
+/* ---- 1: name, price and move on the left; the day's figures on the right ---- */
+
+.iq {
+  /* Three columns: the name, the price with its move, then the free column
+     the figures are pushed to the end of. */
+  grid-template-columns: max-content max-content minmax(0, 1fr);
+  column-gap: 12px;
+}
+
+.iq__quote {
+  gap: 8px;
+}
+
+.iq__stats {
+  grid-column: 3;
+  justify-self: end;
+}
+
+/* ---- 2 and 3: one capsule per study, and nothing framed inside it ---- */
+
+.indicators .indicator {
+  height: 32px;
+  gap: 9px;
+  padding: 0 5px 0 12px;
+  border: 1px solid #242424;
+  border-radius: 999px;
+  background-color: #0a0a0a;
+  background-image: none;
+  box-shadow: none;
+}
+
+.indicators .indicator:hover {
+  border-color: #333333;
+  background-color: #101010;
+  background-image: none;
+  box-shadow: none;
+}
+
+/* The study's name is a button, and the strip's own control rule gave every
+ * button there a border, a fill and a top highlight: that second frame is the
+ * tight capsule inside the chip. None of the chip's own controls draws a
+ * frame now, so the chip is the only shape in the row. */
+.indicators .indicator__title,
+.indicators .indicator__icon {
+  height: auto;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  background-image: none;
+  box-shadow: none;
+}
+
+.indicators .indicator__title {
+  padding: 0 2px;
+  font-size: 11.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.indicators .indicator__title:hover {
+  background: none;
+  color: #ffffff;
+  box-shadow: none;
+}
+
+.indicators .indicator__icon {
+  width: 22px;
+  min-width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  font-size: 12px;
+  color: var(--t-4);
+}
+
+.indicators .indicator__icon:hover {
+  background: #1c1c1c;
+  box-shadow: none;
+  color: #ffffff;
+}
+
+/* The switch keeps its green fill: the colour states that the study is drawn,
+ * which is a fact about the chart, not decoration. */
+.indicators .indicator__toggle {
+  height: 22px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 999px;
+  box-shadow: none;
+}
+
+.indicators .indicator__toggle[aria-pressed="true"] {
+  box-shadow: none;
+}
