@@ -340,6 +340,12 @@ class CaptureSession:
         self.last_frame_at = record["ts"]
         self._open_file()
         self._fh.write(json.dumps(record, ensure_ascii=False) + "\n")
+        # A frame on disk is a frame a kill cannot take. The recorder is
+        # terminated from outside now and then (2026-12-11 at 14:50, seven
+        # minutes after its last block was flushed), and a flushed frame is
+        # the difference between a session that ends on its last print and
+        # one that ends twenty seconds early.
+        self._fh.flush()
 
     def flush(self) -> None:
         if self._fh is not None:
@@ -484,6 +490,15 @@ class CaptureSession:
 
 
 def main(argv: list[str] | None = None) -> int:
+    # A redirected stdout is block buffered, so the log used to end minutes
+    # before the process did: on 2026-12-11 its last line was 14:37 while the
+    # capture kept banking frames until 14:50. Line buffering makes the log
+    # end where the process ends, which is the only way a stop can be
+    # diagnosed afterwards.
+    try:
+        sys.stdout.reconfigure(line_buffering=True)
+    except (AttributeError, ValueError):  # noqa: BLE001 - buffering is a nicety
+        pass
     parser = argparse.ArgumentParser(description="Read-only PSX feed capture")
     parser.add_argument("--duration", type=float, default=None,
                         help="stop after N seconds (default: run until Ctrl+C)")
@@ -507,11 +522,27 @@ def main(argv: list[str] | None = None) -> int:
     print(f"{now_karachi():%Y-%m-%d %H:%M:%S} KST feed capture starting: "
           f"{len(symbols)} KMIALL symbols")
     try:
-        session.run()
-    except KeyboardInterrupt:
-        print(f"{now_karachi():%H:%M:%S} stopped by owner (Ctrl+C)")
+        # A run that raises must not end the recording of a live session: a
+        # status write on a file Windows has locked for a moment, a frame the
+        # disk refused, a bookkeeping slip. Each one is printed with its
+        # reason and the run resumes, so a Friday afternoon is not lost to one
+        # bad second. Ctrl+C still stops it.
+        while True:
+            try:
+                session.run()
+                break
+            except KeyboardInterrupt:
+                print(f"{now_karachi():%H:%M:%S} stopped by owner (Ctrl+C)")
+                break
+            except Exception as exc:  # noqa: BLE001 - the recorder must not die
+                print(f"{now_karachi():%H:%M:%S} recorder error: "
+                      f"{type(exc).__name__}: {exc}; restarting in 30s")
+                time.sleep(30)
     finally:
         session.close()
+        # The closing sentence names the minute the recorder stopped, so the
+        # next question about a short session is answered by the log itself.
+        print(f"{now_karachi():%Y-%m-%d %H:%M:%S} recorder stopped")
     print(f"banked {session.counters['messages']} messages, "
           f"{session.counters['ticks']} ticks")
     return 0
