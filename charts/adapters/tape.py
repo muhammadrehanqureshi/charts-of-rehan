@@ -128,6 +128,36 @@ DEEP_SOURCE_RUNGS: dict[str, str] = {
 SERVED_INDEX_SYMBOLS = (INDEX_KSE100,)
 INDEX_WEIGHT_LIMIT = 100
 
+#: Owner order 2026-12-12: the catalogue lists no scrip that trades above
+#: 1200 PKR and none that trades below 17 PKR. The band is hardcoded, not a
+#: setting: this is the owner's own reading list, so a scrip outside it is not
+#: shown at all, and the watchlist, the screener and every count built from
+#: the catalogue never mention that scrip. The two ends stay listed, because
+#: the order names "above" and "below".
+PRICE_BAND_PKR = (17.0, 1200.0)
+
+
+def in_price_band(price: float | None) -> bool:
+    """Whether a scrip's session price sits inside the owner's band.
+
+    A scrip with no measured price stays listed: the band hides a price the
+    reader can see, and a name that printed nothing this session has no price
+    to judge. The price is the session's own close, which is the number the
+    reader compares against the venue's screen.
+    """
+    if price is None:
+        return True
+    low, high = PRICE_BAND_PKR
+    return low <= price <= high
+
+
+def _row_price(row: dict) -> float | None:
+    """The price the band judges a row on, when the row has one."""
+    price = row.get("close")
+    if price is None:
+        price = row.get("prev_close")
+    return price
+
 SOURCE_INDEX = SourceInfo(
     id="exchange_index",
     label="the exchange's own published index, read from the broker feed's "
@@ -680,7 +710,7 @@ class TapeSource:
                                  "listed": False})
                     known.add(symbol)
         if not facts:
-            return rows + index_rows
+            return self._in_price_band(rows, facts_session) + index_rows
         # The change a watchlist prints is measured against the previous
         # session's close, not this session's first print: one directory read
         # for the whole catalogue, then the daily store's own per-day cache
@@ -689,6 +719,10 @@ class TapeSource:
         for row in rows:
             row.update(self._facts_for(facts_session, row["symbol"]))
             row["prev_close"] = _previous_close(previous, row["symbol"])
+        # Owner order 2026-12-12: a scrip outside the price band is not listed
+        # in the answer at all, so no surface built from the catalogue shows
+        # it and no count includes it.
+        rows = [row for row in rows if in_price_band(_row_price(row))]
         rows.sort(key=lambda row: (not row.get("bars", 0), row["symbol"]))
         for row in index_rows:
             row.update(self._facts_for(facts_session, row["symbol"]))
@@ -726,6 +760,34 @@ class TapeSource:
         if live and time.monotonic() - cached[1] >= self.FACTS_TTL_SECONDS:
             return None
         return [dict(row) for row in cached[2]]
+
+    def _in_price_band(self, rows: list[dict], session: date) -> list[dict]:
+        """The plain catalogue's rows, narrowed to the owner's price band.
+
+        The plain answer carries names and no facts, so the band is judged on
+        the daily store's own close for the session the list describes (its
+        newest day at or before it). A symbol with no stored row stays listed:
+        there is no price to judge, and hiding a name the store has no row for
+        would refuse a chart the reader can still open.
+        """
+        try:
+            days = [day for day in self._eod.days()
+                    if day <= session.isoformat()]
+        except OSError:
+            return rows
+        if not days:
+            return rows
+        try:
+            stored = self._eod.read(days[-1])
+        except (OSError, ValueError):
+            return rows
+        kept = []
+        for row in rows:
+            banked = stored.get(row["symbol"])
+            price = None if banked is None else banked.get("c")
+            if in_price_band(price):
+                kept.append(row)
+        return kept
 
     def _members(self) -> set[str]:
         """The KMIALLSHR names the catalogue is allowed to list.

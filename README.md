@@ -19,6 +19,9 @@ minutes that are missing, over a plain HTTP API plus a React front end.
 
 `KMIALLSHR` is the universe, not a chart: the all-shares index row was removed,
 so the toolbar and the catalogue carry `KSE100` and the member scrips. The
+catalogue lists no scrip that trades above 1200 PKR and none that trades below
+17 PKR: that band is hardcoded in `charts/adapters/tape.py`, because it is the
+owner's own reading list, so a scrip outside it is not shown anywhere. The
 tracked `src/data/universe_kmiall.json` is the recorder's subscription list
 and the offline membership fallback, so a live capture, an archive or the
 daily table can only add member scrips. The daily store keeps a rolling ten
@@ -213,7 +216,7 @@ resting quote says that too instead of drawing a zero.
 ## Testing
 
 ```bash
-python -m unittest discover -s tests -v     # 380 tests
+python -m unittest discover -s tests -v     # 382 tests
 cd web && npm run typecheck && npm test
 python tools/sanitize.py      # must report zero findings before publishing
 ```

@@ -8,6 +8,15 @@ versioned separately and only moves when a client can observe a difference.
 
 **Changed**
 
+- The catalogue lists no scrip that trades above 1200 PKR and none that trades
+  below 17 PKR. The band is hardcoded in `charts/adapters/tape.py`
+  (`PRICE_BAND_PKR`) rather than configured, because it is the owner's own
+  reading list: the watchlist, the screener and every count built from the
+  catalogue leave those scrips out instead of showing a price the owner does
+  not want to read. The price judged is the session's own close (the daily
+  store's row when a list is asked without facts). The two ends themselves stay
+  listed, and a scrip with no measured price stays too, because there is no
+  price to judge.
 - The one-contributor rule now covers the words inside the files, not only the
   messages around them. `scripts/check_sole_author.py --diff` reads the lines a
   branch adds and fails on a comment, a doc line or a string that credits a
