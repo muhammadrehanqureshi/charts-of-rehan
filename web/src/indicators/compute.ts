@@ -69,7 +69,7 @@ function labelOf(spec: IndicatorSpec): string {
     case "stochastic":
       return `${base} ${Math.round(numericParam(spec, "period", 14))}`;
     case "volumedelta":
-      return "Net volume";
+      return "Net Volume";
     case "formula":
       return "Formula";
     default:

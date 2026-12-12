@@ -481,9 +481,10 @@ class TapeSource:
         #: reads without making requests for unrelated days wait on each other.
         self._book_locks: dict[str, threading.Lock] = {}
         self._derived: dict[str, list[str]] = {}
-        #: Immutable archive rows, cached per (day, symbol). A finished
-        #: session never changes, so this is safe for the process lifetime.
-        self._bars_cache: dict[tuple[str, str], list[Bar]] = {}
+        #: Immutable archive rows, cached per (day, symbol, manifest stamp).
+        #: A finished session never changes, but a rebuilt archive does: the
+        #: stamp in the key is what makes a rebuild visible to this process.
+        self._bars_cache: dict[tuple[str, str, int, int], list[Bar]] = {}
         #: Sub-minute bars, built incrementally per capture identity and
         #: resolution. The value is a state dict, not a plain pair: a live
         #: capture grows every minute, and re-reading only the appended bytes
@@ -797,8 +798,36 @@ class TapeSource:
                 return self._with_venue_extremes(
                     self._facts_from_rows(rows, session, daily_only=True),
                     session, symbol)
-        return self._with_venue_extremes(
-            self._facts_from_rows(rows, session), session, symbol)
+        return self._with_exchange_day(
+            self._with_venue_extremes(
+                self._facts_from_rows(rows, session), session, symbol),
+            session, symbol)
+
+    def _with_exchange_day(self, facts: dict, session: date,
+                           symbol: str) -> dict:
+        """Put the exchange's own daily row on a finished session's facts.
+
+        A finished intraday series can stop before the closing auction: the
+        recorder died at 14:50 on 2026-12-11 and the venue's own print series
+        ends at 16:29, while the exchange's daily row carries the price the
+        venue calls the close (PRL 79.15, not the last minute's 79.48). The
+        strip, the tile and the watchlist must print that price, so the daily
+        row wins for open, high, low, close and volume; the bar count and the
+        two times stay the series the chart actually draws. A session still
+        forming has no closed row and keeps the tape's own price.
+        """
+        if session >= self.today():
+            return facts
+        try:
+            banked = self._eod.bar(session, symbol)
+        except (OSError, ValueError):
+            return facts
+        if banked is None:
+            return facts
+        official = dict(facts)
+        official.update(open=banked.o, high=banked.h, low=banked.l,
+                        close=banked.c, volume=round(banked.v, 4))
+        return official
 
     def _with_venue_extremes(self, facts: dict, session: date,
                              symbol: str) -> dict:
@@ -1983,7 +2012,7 @@ class TapeSource:
         return sorted(list(archived) + added, key=lambda bar: bar.t)
 
     def _cached_archive(self, session: date, symbol: str) -> list[Bar]:
-        key = (session.isoformat(), symbol)
+        key = (session.isoformat(), symbol, *self._archive_stamp(session))
         found = self._bars_cache.get(key)
         if found is not None:
             return list(found)
@@ -1991,6 +2020,24 @@ class TapeSource:
                 if _bar_in_session(bar)]
         self._bars_cache[key] = list(rows)
         return rows
+
+    def _archive_stamp(self, session: date) -> tuple[int, int]:
+        """The day's manifest file as (mtime, size), for the cache key.
+
+        A banked day never changes by itself, but the archive can be rebuilt
+        from a better source while this process runs: 2026-12-11 was rebuilt
+        at 10:52 from the exchange's own print series after the recorder
+        stopped at 14:50, and a cache keyed only by (day, symbol) kept the
+        thin 86-bar build for the process's lifetime - which is how PRL read
+        79.40 while its archive held the afternoon and its daily row said
+        79.15. A rebuilt manifest is a different key, so the rows are read
+        again.
+        """
+        try:
+            stat = self._archive.manifest_path(session).stat()
+        except OSError:
+            return (0, 0)
+        return (stat.st_mtime_ns, stat.st_size)
 
     @staticmethod
     def _warm_eod(store: "EodStore", pack: bool = False) -> None:
