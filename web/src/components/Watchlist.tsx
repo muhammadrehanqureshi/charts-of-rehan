@@ -282,6 +282,11 @@ export function Watchlist(props: WatchlistProps) {
   const bidShare = bookTotal > 0 ? bidSize / bookTotal * 100 : 50;
   const spread = book?.bid != null && book?.ask != null
     ? book.ask - book.bid : null;
+  // The day's gain or loss carries the sign, and the percent carries the
+  // arrow, the same law the strip above the chart follows. A price is a
+  // level, so it never carries a sign.
+  const detailSign = detailChange === null || detailChange.change === 0
+    ? "" : detailChange.change > 0 ? "+" : "−";
   return (
     <div className="watchpane">
       <SymbolSearch
@@ -453,13 +458,12 @@ export function Watchlist(props: WatchlistProps) {
                 <span className={detailChange.change < 0
                   ? "detail__chg detail__chg--down"
                   : "detail__chg detail__chg--up"}>
-                  <span className="detail__arrow" aria-hidden="true">
+                  {detailSign}{Math.abs(detailChange.change).toFixed(2)}{" "}
+                  (<span className="detail__arrow" aria-hidden="true">
                     {detailChange.change > 0
                       ? "▲" : detailChange.change < 0 ? "▼" : "•"}
                   </span>
-                  {" "}{detailChange.change.toFixed(2)}{" "}
-                  ({detailChange.percent >= 0 ? "+" : ""}
-                  {detailChange.percent.toFixed(2)}%)
+                  {Math.abs(detailChange.percent).toFixed(2)}%)
                 </span>
               ) : null}
             </p>
