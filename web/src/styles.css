@@ -7316,3 +7316,129 @@ body,
 .indicators .indicator__toggle[aria-pressed="true"] {
   box-shadow: none;
 }
+
+/* ================================================ 2027 · ELEVEN · one capsule
+ * Two changes the owner named from his own screen.
+ *
+ *   1. The move above the chart: the price carries the sign of the session
+ *      again ("+80.16" after a rise, "−80.16" after a fall), and the arrow
+ *      now sits with the percent it describes, not with the change size.
+ *   2. Every capsule on the page takes the study chip's own material: one
+ *      hairline on near-black, no gradient, no inset highlight, no drop
+ *      shadow. The timeframes, Add, Reset, the select, the toolbar menus and
+ *      the calendar button were still wearing the glass control - a blue
+ *      gradient with a bright top edge and a coloured ring - which is the 3D
+ *      look the owner saw beside the flat study capsules.
+ */
+
+/* ---- 1: the move's parts ---- */
+
+.iq__pct {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+}
+
+/* ---- 2: one capsule, everywhere ---- */
+
+.toolbar .toolbar__chip,
+.toolbar .toolbar__menu,
+.toolbar .toolbar__icon,
+.toolbar .toolbar__symbol,
+.toolbar .toolbar__day,
+.toolbar .toolbar__session select,
+.indicators .indicators__select,
+.indicators .indicators__add,
+.indicators .indicators__reset,
+.indicators .indicators__count,
+.cal .cal__latest,
+.screener .screener__search,
+.screener .screener__toggle,
+.screener .screener__close,
+.watchlist .watchlist__tool,
+.tf,
+.tf__group,
+.timeframes {
+  border: 1px solid #242424;
+  border-radius: 999px;
+  background-color: #0a0a0a;
+  background-image: none;
+  box-shadow: none;
+  color: #d1d4dc;
+}
+
+/* the timeframe chips keep the bar's own height and a little room at the
+ * ends, so a bordered pill is not cramped against its label */
+.toolbar .toolbar__chip {
+  display: inline-flex;
+  align-items: center;
+  height: 28px;
+  padding: 0 8px;
+  font-size: 11.5px;
+}
+
+.toolbar .toolbar__cell {
+  gap: 3px;
+}
+
+.toolbar .toolbar__chip:hover,
+.toolbar .toolbar__menu:hover,
+.toolbar .toolbar__icon:hover:not(:disabled),
+.toolbar .toolbar__symbol:hover,
+.toolbar .toolbar__day:hover,
+.toolbar .toolbar__session select:hover,
+.indicators .indicators__select:hover,
+.indicators .indicators__add:hover,
+.indicators .indicators__reset:hover,
+.cal .cal__latest:hover,
+.screener .screener__toggle:hover,
+.screener .screener__close:hover,
+.watchlist .watchlist__tool:hover:not(:disabled) {
+  border-color: #333333;
+  background-color: #101010;
+  background-image: none;
+  color: #ffffff;
+  box-shadow: none;
+}
+
+/* the chosen control is a lighter flat pill, the same idea as the study's
+ * green On switch: a state, not a finish */
+.toolbar .toolbar__chip--on,
+.toolbar .toolbar__menu--on,
+.toolbar .toolbar__icon--on {
+  border-color: #3a3a3a;
+  background-color: #1f1f1f;
+  background-image: none;
+  color: #ffffff;
+  box-shadow: none;
+}
+
+.toolbar .toolbar__chip--on:hover,
+.toolbar .toolbar__menu--on:hover,
+.toolbar .toolbar__icon--on:hover {
+  border-color: #4a4a4a;
+  background-color: #262626;
+  background-image: none;
+  box-shadow: none;
+}
+
+/* The small icon buttons - the watchlist's remove, add and search, and the
+ * study's own x - are not capsules at all: a circle with no frame, filled
+ * only while the pointer is on it. */
+.watchlist .wrow__remove,
+.watchlist .watchlist__add,
+.watchlist .watchlist__toggle {
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  background-image: none;
+  box-shadow: none;
+}
+
+.watchlist .wrow__remove:hover:not(:disabled),
+.watchlist .watchlist__add:hover,
+.watchlist .watchlist__toggle:hover {
+  background: #1c1c1c;
+  background-image: none;
+  box-shadow: none;
+}
