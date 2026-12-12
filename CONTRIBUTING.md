@@ -14,7 +14,10 @@ signed-off trailer, and any message that credits an AI assistant, bot or
 coding tool. Both CI and `scripts/land.sh` run it, and CI also scans the pull
 request title and body. GitHub reads a `Co-authored-by` trailer as shared
 authorship, so the trailer is banned even when it names the owner: the author
-field is the only place authorship is recorded.
+field is the only place authorship is recorded. The same check reads the lines
+a branch adds (`--diff`), so a comment, a doc line or a string that credits a
+tool is refused as well: the files are the owner's work, not only the
+messages around them.
 
 ## The four laws
 

@@ -26,13 +26,16 @@ not ship.
    pull request check fails a branch that would land more than one. Never open
    a pull request you will not merge: GitHub assigns it a number even when it
    is closed unmerged, which breaks the count.
-4. **Public text reads like the owner wrote it.** Commit subjects, pull request
-   titles and bodies, and documentation use plain prose. Do not name an AI
-   assistant, a coding tool or a generation pipeline, and do not add
-   `Co-authored-by`, `Signed-off-by`, `Generated with`, `Generated-by`,
-   `Assisted-by` or similar lines. `scripts/check_sole_author.py` rejects those
-   markers in history, in pull request text and in the landing message, so this
-   is checked before publication.
+4. **Everything published reads as the owner's own work.** Commit subjects,
+   pull request titles and bodies, documentation, changelog entries, code
+   comments and the words on the screen are the owner's writing: plain prose,
+   his spelling, his voice. They never name an AI assistant, a coding tool or a
+   generation pipeline, and they carry no `Co-authored-by`, `Signed-off-by`,
+   `Generated with`, `Generated-by`, `Assisted-by`, robot emoji or "as an AI"
+   line. A comment explains the reason for a change, not the tool that typed
+   it. `scripts/check_sole_author.py` rejects those markers in history, in pull
+   request text, in the landing message and in the lines a branch adds, so the
+   rule is checked before publication, not remembered.
 
 ## Working rules
 

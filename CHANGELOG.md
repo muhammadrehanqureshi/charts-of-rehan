@@ -8,6 +8,13 @@ versioned separately and only moves when a client can observe a difference.
 
 **Changed**
 
+- The one-contributor rule now covers the words inside the files, not only the
+  messages around them. `scripts/check_sole_author.py --diff` reads the lines a
+  branch adds and fails on a comment, a doc line or a string that credits a
+  tool, a model or a co-author; CI runs it against the pull request's base and
+  `scripts/land.sh` runs it against `origin/master` before anything is
+  published. The marker list also names the current coding tools, so a message
+  that mentions one is refused before the merge.
 - Charts of Rehan has one contributor, and the repository enforces it at every
   layer. Every commit is authored by `Mr. Rehan
   <muhammadrehanqureshi@users.noreply.github.com>`, or by the ID-scoped form of

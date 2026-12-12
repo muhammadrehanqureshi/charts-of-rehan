@@ -223,6 +223,12 @@ note "branch is now on top of $(git rev-parse --short "origin/$BASE")"
 ahead=$(git rev-list --count "origin/$BASE..HEAD")
 (( ahead == 1 )) || die "a pull request must add exactly one commit; this branch has $ahead. Squash or split the work so PR #N leaves N commits"
 note "commits to land:"; git log --oneline "origin/$BASE..HEAD" | sed "s/^/     /"
+# The lines this branch adds are the owner's words too: a comment that says a
+# tool wrote the file is the same leak as a trailer in the message. The base
+# is fetched by now, so the diff is read against the real origin.
+"$PYTHON" scripts/check_sole_author.py --diff "origin/$BASE" \
+    || die "the lines this branch adds credit a tool; remove the attribution line"
+note "added-line check: passed"
 if [[ "$UNTIL" == "sync" ]]; then
     printf "\nStopping after the sync phase (--until sync). Nothing was pushed.\n"
     exit 0

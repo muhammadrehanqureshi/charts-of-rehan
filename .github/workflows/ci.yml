@@ -88,6 +88,14 @@ jobs:
         run: |
           printf '%s\n%s\n' "$PR_TITLE" "${PR_BODY:-}" \
             | python scripts/check_sole_author.py --text
+      # The words inside the files are the owner's too. A comment, a doc line
+      # or a string that credits a tool is the same leak as a trailer in the
+      # message, so the lines this branch adds are read before the merge.
+      - name: added lines carry no attribution
+        if: github.event_name == 'pull_request'
+        env:
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+        run: python scripts/check_sole_author.py --diff "$PR_BASE"
       # A squash merge adds one commit, but a branch with two commits would
       # still squash to one. Refusing it here keeps the landing rule explicit:
       # one pull request, one commit, and therefore PR #N leaves N commits.
