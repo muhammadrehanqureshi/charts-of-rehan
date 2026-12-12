@@ -42,6 +42,10 @@ class UpstreamError(RuntimeError):
     HTTP_ERROR = "HTTP_ERROR"
     SCHEMA_CHANGE = "SCHEMA_CHANGE"
     EMPTY_ACK = "EMPTY_ACK"
+    #: Not a failure: the scrip is outside the owner's price band, so this
+    #: deployment does not carry it. Answered as a 404, like any symbol the
+    #: catalogue does not list.
+    NOT_LISTED = "NOT_LISTED"
 
     def __init__(self, category: str, detail: str, *, status: int | None = None):
         super().__init__(f"{category}: {detail}")

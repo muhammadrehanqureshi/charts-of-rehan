@@ -151,13 +151,6 @@ def in_price_band(price: float | None) -> bool:
     return low <= price <= high
 
 
-def _row_price(row: dict) -> float | None:
-    """The price the band judges a row on, when the row has one."""
-    price = row.get("close")
-    if price is None:
-        price = row.get("prev_close")
-    return price
-
 SOURCE_INDEX = SourceInfo(
     id="exchange_index",
     label="the exchange's own published index, read from the broker feed's "
@@ -499,6 +492,9 @@ class TapeSource:
         #: The last catalogue-with-facts answer, with the key and moment it was
         #: measured at. See ``_facts_answer``.
         self._facts_cache: tuple[tuple, float, list[dict]] | None = None
+        #: The owner's band judge: the newest stored daily close per symbol,
+        #: kept with the day it came from. See ``band_prices``.
+        self._band_cache: tuple[str, dict[str, float]] | None = None
         #: The index-only decade build reads every EOD day. Keep it per
         #: symbol, keyed by the store's day identity, so opening KSE100 and
         #: then KMIALLSHR does not re-read the same files.
@@ -710,7 +706,8 @@ class TapeSource:
                                  "listed": False})
                     known.add(symbol)
         if not facts:
-            return self._in_price_band(rows, facts_session) + index_rows
+            return [row for row in rows
+                    if not self.band_excludes(row["symbol"])] + index_rows
         # The change a watchlist prints is measured against the previous
         # session's close, not this session's first print: one directory read
         # for the whole catalogue, then the daily store's own per-day cache
@@ -722,7 +719,7 @@ class TapeSource:
         # Owner order 2026-12-12: a scrip outside the price band is not listed
         # in the answer at all, so no surface built from the catalogue shows
         # it and no count includes it.
-        rows = [row for row in rows if in_price_band(_row_price(row))]
+        rows = [row for row in rows if not self.band_excludes(row["symbol"])]
         rows.sort(key=lambda row: (not row.get("bars", 0), row["symbol"]))
         for row in index_rows:
             row.update(self._facts_for(facts_session, row["symbol"]))
@@ -761,33 +758,74 @@ class TapeSource:
             return None
         return [dict(row) for row in cached[2]]
 
-    def _in_price_band(self, rows: list[dict], session: date) -> list[dict]:
-        """The plain catalogue's rows, narrowed to the owner's price band.
+    def band_prices(self) -> dict[str, float]:
+        """The newest stored daily close per symbol, for the owner's band.
 
-        The plain answer carries names and no facts, so the band is judged on
-        the daily store's own close for the session the list describes (its
-        newest day at or before it). A symbol with no stored row stays listed:
-        there is no price to judge, and hiding a name the store has no row for
-        would refuse a chart the reader can still open.
+        The daily store is the one place every scrip has a price without a
+        tape, and its newest day is the market's last word. The band is judged
+        on it, so the answer follows the prices and the membership as they
+        change and no name list has to be kept by hand. The built map is kept
+        with the day it came from, so one directory listing answers every
+        chart.
         """
         try:
-            days = [day for day in self._eod.days()
-                    if day <= session.isoformat()]
+            days = self._eod.days()
         except OSError:
-            return rows
+            return {}
         if not days:
-            return rows
+            return {}
+        newest = days[-1]
+        cached = self._band_cache
+        if cached is not None and cached[0] == newest:
+            return cached[1]
         try:
-            stored = self._eod.read(days[-1])
+            stored = self._eod.read(newest)
         except (OSError, ValueError):
-            return rows
-        kept = []
-        for row in rows:
-            banked = stored.get(row["symbol"])
-            price = None if banked is None else banked.get("c")
-            if in_price_band(price):
-                kept.append(row)
-        return kept
+            return {}
+        prices: dict[str, float] = {}
+        for symbol, row in stored.items():
+            close = row.get("c") if isinstance(row, dict) else None
+            if close is None:
+                continue
+            prices[symbol.strip().upper()] = float(close)
+        self._band_cache = (newest, prices)
+        return prices
+
+    def band_price(self, symbol: str) -> float | None:
+        """The price the owner's band judges one scrip on, when it is known.
+
+        The newest stored daily close wins. A scrip with no row in that day
+        did not print on the market's last word, so its own last print in the
+        newest session on disk answers instead. A scrip with no price at all
+        is not removed: there is nothing to judge.
+        """
+        symbol = symbol.strip().upper()
+        known = self.band_prices().get(symbol)
+        if known is not None:
+            return known
+        try:
+            session = self.session_day()
+        except (OSError, ValueError):
+            return None
+        if self.capture_for(session) is None:
+            return None
+        try:
+            rows = self._minute_history(symbol, session)
+        except UpstreamError:
+            return None
+        return rows[-1].c if rows else None
+
+    def band_excludes(self, symbol: str) -> bool:
+        """Whether the owner's band removes this scrip from every surface.
+
+        Owner order 2026-12-12: a scrip trading above 1200 PKR or below 17 PKR
+        is not on this portal at all, neither in a list nor as a chart. The
+        two ends themselves stay, and an index is never a scrip.
+        """
+        symbol = symbol.strip().upper()
+        if symbol in INDEX_SYMBOLS:
+            return False
+        return not in_price_band(self.band_price(symbol))
 
     def _members(self) -> set[str]:
         """The KMIALLSHR names the catalogue is allowed to list.
@@ -1719,6 +1757,15 @@ class TapeSource:
         spec = ladder.spec_for(canonical)
         symbol = symbol.strip().upper()
         session = _as_date(day) or self.session_day()
+        if symbol not in INDEX_SYMBOLS and self.band_excludes(symbol):
+            # Owner order 2026-12-12: a scrip outside the price band is not on
+            # this portal at all, so the chart itself refuses it even when the
+            # client asks for it by name. Raising here covers every reader of
+            # this method, not only the HTTP routes.
+            raise UpstreamError(
+                UpstreamError.NOT_LISTED,
+                f"{symbol} trades outside the 17 to 1200 PKR band the owner "
+                f"reads, so it is not a chart on this portal")
         if symbol in INDEX_SYMBOLS:
             # The exchange's own published level first: the EXS-FEED frames
             # the recorder banks carry the real index. A session whose

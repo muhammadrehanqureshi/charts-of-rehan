@@ -13,10 +13,13 @@ versioned separately and only moves when a client can observe a difference.
   (`PRICE_BAND_PKR`) rather than configured, because it is the owner's own
   reading list: the watchlist, the screener and every count built from the
   catalogue leave those scrips out instead of showing a price the owner does
-  not want to read. The price judged is the session's own close (the daily
-  store's row when a list is asked without facts). The two ends themselves stay
-  listed, and a scrip with no measured price stays too, because there is no
-  price to judge.
+  not want to read, and a chart asked for by name is refused with
+  `404 UNKNOWN_SYMBOL` even when the store still holds bars for it. The price
+  judged is the newest price the deployment holds: the newest stored daily
+  close, or the scrip's own last print while that day is still forming. The
+  answer follows the prices and the KMIALLSHR membership as they change, so no
+  name list is kept by hand. The two ends themselves stay listed, and a scrip
+  with no measured price stays too, because there is no price to judge.
 - The one-contributor rule now covers the words inside the files, not only the
   messages around them. `scripts/check_sole_author.py --diff` reads the lines a
   branch adds and fails on a comment, a doc line or a string that credits a
