@@ -138,9 +138,12 @@ export function Screener(props: ScreenerProps) {
     [screened, query, tradedOnly, sort, descending],
   );
 
-  const traded = screened.filter((item) => (item.row.bars ?? 0) > 0).length;
-  const advancing = screened.filter((item) => (item.percent ?? 0) > 0).length;
-  const declining = screened.filter((item) => (item.percent ?? 0) < 0).length;
+  // The index is chartable but it is not a scrip, so the three counts name
+  // the membership only: 297 scrips, not 298 rows.
+  const scrips = screened.filter((item) => item.row.index !== true);
+  const traded = scrips.filter((item) => (item.row.bars ?? 0) > 0).length;
+  const advancing = scrips.filter((item) => (item.percent ?? 0) > 0).length;
+  const declining = scrips.filter((item) => (item.percent ?? 0) < 0).length;
 
   const head = (key: ScreenerSort, label: string, numeric = true) => (
     <th

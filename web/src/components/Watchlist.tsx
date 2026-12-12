@@ -235,7 +235,12 @@ export function Watchlist(props: WatchlistProps) {
     return map;
   }, [rows]);
 
-  const traded = rows.filter((row) => (row.bars ?? 0) > 0).length;
+  // The catalogue is the KMIALLSHR membership plus the KSE100 index. A count
+  // of scrips must not include the index, or the list reads 298 against a
+  // membership of 297. A member that did not trade is still a member: it is
+  // counted here and its row says "No bars" rather than showing a price.
+  const scrips = rows.filter((row) => row.index !== true);
+  const traded = scrips.filter((row) => (row.bars ?? 0) > 0).length;
   const detail = bySymbol.get(symbol);
   const detailFlow = flow?.get(symbol);
   const detailChange = sessionChange(detail);
@@ -428,7 +433,7 @@ export function Watchlist(props: WatchlistProps) {
         </div>
 
         <p className="watchlist__note">
-          {traded} of {rows.length} traded ·{" "}
+          {traded} of {scrips.length} scrips traded ·{" "}
           {live
             ? (flow === undefined || flow.size === 0
               ? `Day ${factsDay || "not banked"} · daily rows only · buy, sell and unclear need the session tape`
