@@ -37,7 +37,7 @@ messages around them.
 ```bash
 python scripts/check_sole_author.py # must pass: the owner authored every commit
 python tools/sanitize.py            # must print PASS and exit 0
-python -m unittest discover -s tests -v  # 369 tests
+python -m unittest discover -s tests -v  # 380 tests
 cd web && npm run typecheck && npm test && npm run build
 ```
 
