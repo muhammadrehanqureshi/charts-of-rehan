@@ -492,9 +492,10 @@ class TapeSource:
         #: The last catalogue-with-facts answer, with the key and moment it was
         #: measured at. See ``_facts_answer``.
         self._facts_cache: tuple[tuple, float, list[dict]] | None = None
-        #: The owner's band judge: the newest stored daily close per symbol,
-        #: kept with the day it came from. See ``band_prices``.
-        self._band_cache: tuple[str, dict[str, float]] | None = None
+        #: The owner's band judge: the newest stored daily closes per symbol
+        #: and the day before's, kept with the day they came from. See
+        #: ``band_prices``.
+        self._band_cache: tuple[str, dict[str, float], dict[str, float]] | None = None
         #: The index-only decade build reads every EOD day. Keep it per
         #: symbol, keyed by the store's day identity, so opening KSE100 and
         #: then KMIALLSHR does not re-read the same files.
@@ -758,62 +759,81 @@ class TapeSource:
             return None
         return [dict(row) for row in cached[2]]
 
+    def _eod_closes(self, day: str) -> dict[str, float]:
+        """One stored day's close per symbol."""
+        if not day:
+            return {}
+        try:
+            stored = self._eod.read(day)
+        except (OSError, ValueError):
+            return {}
+        closes: dict[str, float] = {}
+        for symbol, row in stored.items():
+            close = row.get("c") if isinstance(row, dict) else None
+            if close is None:
+                continue
+            closes[symbol.strip().upper()] = float(close)
+        return closes
+
+    def _band_maps(self) -> tuple[dict[str, float], dict[str, float]]:
+        """The newest stored close per symbol, and the day before's.
+
+        Both maps come from one directory listing and are kept with the day
+        they came from, so every chart on the portal is judged from the same
+        two files.
+        """
+        try:
+            days = self._eod.days()
+        except OSError:
+            return {}, {}
+        if not days:
+            return {}, {}
+        newest = days[-1]
+        cached = self._band_cache
+        if cached is not None and cached[0] == newest:
+            return cached[1], cached[2]
+        closes = self._eod_closes(newest)
+        previous = self._eod_closes(days[-2]) if len(days) > 1 else {}
+        self._band_cache = (newest, closes, previous)
+        return closes, previous
+
     def band_prices(self) -> dict[str, float]:
         """The newest stored daily close per symbol, for the owner's band.
 
         The daily store is the one place every scrip has a price without a
         tape, and its newest day is the market's last word. The band is judged
         on it, so the answer follows the prices and the membership as they
-        change and no name list has to be kept by hand. The built map is kept
-        with the day it came from, so one directory listing answers every
-        chart.
+        change and no name list has to be kept by hand.
         """
-        try:
-            days = self._eod.days()
-        except OSError:
-            return {}
-        if not days:
-            return {}
-        newest = days[-1]
-        cached = self._band_cache
-        if cached is not None and cached[0] == newest:
-            return cached[1]
-        try:
-            stored = self._eod.read(newest)
-        except (OSError, ValueError):
-            return {}
-        prices: dict[str, float] = {}
-        for symbol, row in stored.items():
-            close = row.get("c") if isinstance(row, dict) else None
-            if close is None:
-                continue
-            prices[symbol.strip().upper()] = float(close)
-        self._band_cache = (newest, prices)
-        return prices
+        return self._band_maps()[0]
 
     def band_price(self, symbol: str) -> float | None:
         """The price the owner's band judges one scrip on, when it is known.
 
-        The newest stored daily close wins. A scrip with no row in that day
-        did not print on the market's last word, so its own last print in the
-        newest session on disk answers instead. A scrip with no price at all
-        is not removed: there is nothing to judge.
+        The newest stored daily close wins. A scrip that has no row there did
+        not print on the market's last word: its own last print in the newest
+        session answers while that session is forming, and otherwise the
+        close of the stored day before, which is the LDCP a portal prints for
+        a scrip that sat out the session. A scrip with no price at all is not
+        removed: there is nothing to judge.
         """
         symbol = symbol.strip().upper()
-        known = self.band_prices().get(symbol)
+        closes, previous = self._band_maps()
+        known = closes.get(symbol)
         if known is not None:
             return known
         try:
             session = self.session_day()
         except (OSError, ValueError):
-            return None
-        if self.capture_for(session) is None:
-            return None
-        try:
-            rows = self._minute_history(symbol, session)
-        except UpstreamError:
-            return None
-        return rows[-1].c if rows else None
+            session = None
+        if session is not None and self.capture_for(session) is not None:
+            try:
+                rows = self._minute_history(symbol, session)
+            except UpstreamError:
+                rows = []
+            if rows:
+                return rows[-1].c
+        return previous.get(symbol)
 
     def band_excludes(self, symbol: str) -> bool:
         """Whether the owner's band removes this scrip from every surface.

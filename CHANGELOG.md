@@ -16,10 +16,12 @@ versioned separately and only moves when a client can observe a difference.
   not want to read, and a chart asked for by name is refused with
   `404 UNKNOWN_SYMBOL` even when the store still holds bars for it. The price
   judged is the newest price the deployment holds: the newest stored daily
-  close, or the scrip's own last print while that day is still forming. The
-  answer follows the prices and the KMIALLSHR membership as they change, so no
-  name list is kept by hand. The two ends themselves stay listed, and a scrip
-  with no measured price stays too, because there is no price to judge.
+  close, the scrip's own last print while that day is still forming, or, for a
+  scrip that sat out the newest day, the close of the stored day before (the
+  LDCP a portal prints). The answer follows the prices and the KMIALLSHR
+  membership as they change, so no name list is kept by hand. The two ends
+  themselves stay listed, and a scrip with no measured price stays too,
+  because there is no price to judge.
 - The one-contributor rule now covers the words inside the files, not only the
   messages around them. `scripts/check_sole_author.py --diff` reads the lines a
   branch adds and fails on a comment, a doc line or a string that credits a
