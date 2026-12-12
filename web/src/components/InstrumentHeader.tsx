@@ -11,10 +11,11 @@
  * and the move. The exchange badge and the session label are gone, so the
  * board market is named nowhere above the candles.
  *
- * The price is a price, never a signed change: it prints "80.16". The move
- * carries the direction, with an arrow and a signed percent: "▲ 1.20 +1.52%"
- * after a rise, "▼ 1.20 −1.47%" after a fall. One red, the same red the
- * falling candle uses, is the only red in the strip.
+ * The price carries the direction as a sign, and the percent carries it as an
+ * arrow: a rising session prints "+80.16 ▲1.52%", a falling one prints
+ * "−80.16 ▼1.47%". The move's own size stands beside the price, signed the
+ * same way. One red, the same red the falling candle uses, is the only red in
+ * the strip.
  *
  * Every number here is measured output: the prices are the tape's, the change
  * base is the previous session's close from the daily store, and the volume is
@@ -50,9 +51,15 @@ export function InstrumentHeader(props: InstrumentHeaderProps) {
   const low = row?.low ?? null;
   const high = row?.high ?? null;
   const volume = dayTotal(flow) ?? row?.volume ?? null;
-  const tone = change === null || change.change === 0
+    const tone = change === null || change.change === 0
     ? "iq__chg--flat"
     : change.change > 0 ? "iq__chg--up" : "iq__chg--down";
+  // The sign states which way the session went: "+" after a rise, "−" after a
+  // fall, and none when there is no base to measure against. The pull request
+  // that removed it from the price was wrong; the owner wants it there.
+  const sign = change === null || change.change === 0
+    ? "" : change.change > 0 ? "+" : "−";
+
   return (
     <section className="iq" aria-label="Instrument">
       <div className="iq__id">
@@ -63,18 +70,17 @@ export function InstrumentHeader(props: InstrumentHeaderProps) {
         <span className="iq__price">
           {close === null
             ? (loading ? "…" : "–")
-            : formatPrice(close)}
+            : `${sign}${formatPrice(close)}`}
         </span>
         {change === null ? (
           <span className="iq__chg iq__chg--flat">No change base</span>
         ) : (
           <span className={`iq__chg ${tone}`}>
-            <span className="iq__arrow" aria-hidden="true">
-              {change.change > 0 ? "▲" : change.change < 0 ? "▼" : "•"}
-            </span>
-            {shown(Math.abs(change.change))}
+            {sign}{shown(Math.abs(change.change))}
             <span className="iq__pct">
-              {change.percent >= 0 ? "+" : "−"}
+              <span className="iq__arrow" aria-hidden="true">
+                {change.change > 0 ? "▲" : change.change < 0 ? "▼" : "•"}
+              </span>
               {Math.abs(change.percent).toFixed(2)}%
             </span>
           </span>
