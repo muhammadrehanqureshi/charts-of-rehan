@@ -11,11 +11,10 @@
  * and the move. The exchange badge and the session label are gone, so the
  * board market is named nowhere above the candles.
  *
- * The price carries the direction as a sign, and the percent carries it as an
- * arrow: a rising session prints "+80.16 ▲1.52%", a falling one prints
- * "−80.16 ▼1.47%". The move's own size stands beside the price, signed the
- * same way. One red, the same red the falling candle uses, is the only red in
- * the strip.
+ * The price is a price, never a signed change: it prints "80.16". The day's
+ * gain or loss carries the sign, and the percent carries the arrow: a rising
+ * session prints "+0.40 ▲0.49%", a falling one prints "−2.21 ▼2.72%". One
+ * red, the same red the falling candle uses, is the only red in the strip.
  *
  * Every number here is measured output: the prices are the tape's, the change
  * base is the previous session's close from the daily store, and the volume is
@@ -54,9 +53,9 @@ export function InstrumentHeader(props: InstrumentHeaderProps) {
     const tone = change === null || change.change === 0
     ? "iq__chg--flat"
     : change.change > 0 ? "iq__chg--up" : "iq__chg--down";
-  // The sign states which way the session went: "+" after a rise, "−" after a
-  // fall, and none when there is no base to measure against. The pull request
-  // that removed it from the price was wrong; the owner wants it there.
+  // The sign belongs to the day's gain or loss, not to the price: "+" after a
+  // rise, "−" after a fall, and none when there is no base to measure
+  // against. A price is a level, so it is never signed.
   const sign = change === null || change.change === 0
     ? "" : change.change > 0 ? "+" : "−";
 
@@ -70,7 +69,7 @@ export function InstrumentHeader(props: InstrumentHeaderProps) {
         <span className="iq__price">
           {close === null
             ? (loading ? "…" : "–")
-            : `${sign}${formatPrice(close)}`}
+            : formatPrice(close)}
         </span>
         {change === null ? (
           <span className="iq__chg iq__chg--flat">No change base</span>
