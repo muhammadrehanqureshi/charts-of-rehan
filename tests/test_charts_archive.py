@@ -559,6 +559,36 @@ class AnyDayServingTest(ArchiveCase):
         self.assertEqual([row["symbol"] for row in rows
                           if not row.get("index")], ["OGDC"])
 
+    def test_a_scrip_that_sat_out_the_newest_day_is_judged_on_its_last_close(self):
+        """A scrip that did not trade still has a price the band must read.
+
+        The last close is the LDCP a portal prints for a scrip that sat out
+        the session, so a name that left the band on its last trade is not
+        left listed just because it did not print on the newest day. Its chart
+        is refused with the rest, and the scrip that did trade stays.
+        """
+        from charts.eod import EodStore
+
+        store = EodStore(self.tmp / "eod")
+        store.save(MONDAY - timedelta(days=1), [
+            {"symbol": "OLD", "o": 1500.0, "h": 1510.0, "l": 1490.0,
+             "c": 1500.0, "v": 1.0},
+        ])
+        store.save(MONDAY, [
+            {"symbol": "OGDC", "o": 100.0, "h": 104.0, "l": 99.0,
+             "c": 102.0, "v": 1.0},
+        ])
+        self.universe.write_text(json.dumps(["OGDC", "OLD"]), encoding="utf-8")
+        self.write_tape(session_records(symbols=("OGDC",)))
+        with self.patched_capture():
+            source = self.source()
+            rows = source.catalog()
+            with self.assertRaises(UpstreamError) as caught:
+                source.history("OLD", "1D")
+        self.assertEqual([row["symbol"] for row in rows
+                          if not row.get("index")], ["OGDC"])
+        self.assertEqual(caught.exception.category, UpstreamError.NOT_LISTED)
+
     def test_the_catalogue_without_facts_keeps_its_old_shape(self):
         self.write_tape(session_records())
         with self.patched_capture():
