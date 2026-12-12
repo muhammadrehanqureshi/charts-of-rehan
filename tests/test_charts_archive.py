@@ -495,6 +495,49 @@ class AnyDayServingTest(ArchiveCase):
         self.assertEqual(rows["OGDC"]["close"], bars[-1].c)
         self.assertEqual(rows["OGDC"]["first"], "2026-10-12T09:33:00+05:00")
 
+    def test_the_catalogue_lists_no_scrip_outside_the_owner_price_band(self):
+        """Owner order 2026-12-12: above 1200 PKR or below 17 PKR is not listed.
+
+        The band is judged on the session's own price, so a scrip above 1200
+        and a scrip below 17 leave the catalogue, its facts answer and every
+        count taken from it. The two ends themselves stay, because the order
+        names "above" and "below".
+        """
+        symbols = ("OGDC", "HIGH", "LOW", "TOP", "FLOOR")
+        self.universe.write_text(json.dumps(list(symbols)), encoding="utf-8")
+        prices = {"OGDC": 102.0, "HIGH": 1200.01, "LOW": 16.99,
+                  "TOP": 1200.0, "FLOOR": 17.0}
+        moment = MONDAY_OPEN + timedelta(minutes=1)
+        self.write_tape([frame(moment, *[
+            tick(symbol, price, 1000, moment)
+            for symbol, price in prices.items()])])
+        with self.patched_capture():
+            rows = self.source().catalog(facts=True)
+        self.assertEqual(sorted(row["symbol"] for row in rows
+                                if not row.get("index")),
+                         ["FLOOR", "OGDC", "TOP"])
+
+    def test_the_plain_catalogue_judges_the_band_on_the_daily_store(self):
+        """A list asked without facts is narrowed to the same band.
+
+        The plain answer carries names only, so the band is judged on the
+        daily store's own close for the session the list describes: it is the
+        one place a symbol has a price without a facts pass over the tape.
+        """
+        from charts.eod import EodStore
+
+        EodStore(self.tmp / "eod").save(MONDAY, [
+            {"symbol": "OGDC", "o": 100.0, "h": 104.0, "l": 99.0,
+             "c": 102.0, "v": 1.0},
+            {"symbol": "PPL", "o": 9.0, "h": 10.0, "l": 8.0,
+             "c": 9.5, "v": 1.0},
+        ])
+        self.write_tape(session_records())
+        with self.patched_capture():
+            rows = self.source().catalog()
+        self.assertEqual([row["symbol"] for row in rows
+                          if not row.get("index")], ["OGDC"])
+
     def test_the_catalogue_without_facts_keeps_its_old_shape(self):
         self.write_tape(session_records())
         with self.patched_capture():

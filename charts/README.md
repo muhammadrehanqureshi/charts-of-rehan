@@ -58,7 +58,7 @@ npm run build    # writes web/dist, which the service then serves
 | Route | Answer |
 |---|---|
 | `GET /api/health` | the service, the Karachi clock, the resolved market phase, the source's own claims, ingest counters and per-symbol failures |
-| `GET /api/symbols` | the symbols this deployment can serve |
+| `GET /api/symbols` | the symbols this deployment can serve: the KMIALLSHR member scrips priced from 17 to 1200 PKR, plus `KSE100` |
 | `GET /api/bars?symbol=..&resolution=..&limit=..` | one chart payload (see below) |
 | `GET /api/stream?symbol=..&resolution=..` | Server-Sent Events: `snapshot` once, then `bars` per poll, plus `idle` and a keep-alive comment every five seconds |
 | everything else | the built web app from `--static`, with a single page app fallback |
