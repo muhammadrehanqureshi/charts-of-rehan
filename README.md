@@ -213,7 +213,7 @@ resting quote says that too instead of drawing a zero.
 ## Testing
 
 ```bash
-python -m unittest discover -s tests -v     # 369 tests
+python -m unittest discover -s tests -v     # 380 tests
 cd web && npm run typecheck && npm test
 python tools/sanitize.py      # must report zero findings before publishing
 ```
