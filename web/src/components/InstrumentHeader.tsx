@@ -11,10 +11,10 @@
  * and the move. The exchange badge and the session label are gone, so the
  * board market is named nowhere above the candles.
  *
- * The price carries its direction as a leading sign, and the move leads with
- * an arrow: a rising price prints "+80.16 ▲ +1.20 +1.52%", a falling one
- * prints "−80.16 ▼ −1.20 −1.47%". One red, the same red the falling candle
- * uses, is the only red in the strip.
+ * The price is a price, never a signed change: it prints "80.16". The move
+ * carries the direction, with an arrow and a signed percent: "▲ 1.20 +1.52%"
+ * after a rise, "▼ 1.20 −1.47%" after a fall. One red, the same red the
+ * falling candle uses, is the only red in the strip.
  *
  * Every number here is measured output: the prices are the tape's, the change
  * base is the previous session's close from the daily store, and the volume is
@@ -53,11 +53,6 @@ export function InstrumentHeader(props: InstrumentHeaderProps) {
   const tone = change === null || change.change === 0
     ? "iq__chg--flat"
     : change.change > 0 ? "iq__chg--up" : "iq__chg--down";
-  // The price states which way the session went: "+" after a rise, "−" after
-  // a fall, and no sign when there is no base to measure against.
-  const sign = change === null || change.change === 0
-    ? "" : change.change > 0 ? "+" : "−";
-
   return (
     <section className="iq" aria-label="Instrument">
       <div className="iq__id">
@@ -68,7 +63,7 @@ export function InstrumentHeader(props: InstrumentHeaderProps) {
         <span className="iq__price">
           {close === null
             ? (loading ? "…" : "–")
-            : `${sign}${formatPrice(close)}`}
+            : formatPrice(close)}
         </span>
         {change === null ? (
           <span className="iq__chg iq__chg--flat">No change base</span>
