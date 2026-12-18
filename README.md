@@ -106,9 +106,7 @@ tar -xzf data-backup/archive.tar.gz -C data
 tar -xzf data-backup/deep.tar.gz -C data
 
 # Refresh after new sessions are banked:
-tar -czf data-backup/eod.tar.gz -C data --exclude='eod/.series' eod
-tar -czf data-backup/archive.tar.gz -C data archive
-tar -czf data-backup/deep.tar.gz -C data deep
+python scripts/backup_data.py
 ```
 
 **The ten-year rule.** This system holds and serves ten years of history and no
