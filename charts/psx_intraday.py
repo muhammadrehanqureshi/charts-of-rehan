@@ -70,7 +70,7 @@ COMPANY_URL = "https://dps.psx.com.pk/company/{symbol}"
 SOURCE = ("the exchange's own intraday print series "
           "(dps.psx.com.pk/timeseries/int), current session only")
 
-#: Half a request a second: a whole KMIALL session is 313 scrips, and the
+#: Half a request a second: a whole KMIALL session is 297 scrips, and the
 #: portal's own memo asks for politeness. A single chart fill costs one call.
 BUCKET = TokenBucket(rate_per_second=0.5, burst=2)
 BREAKER = CircuitBreaker(fail_threshold=4, reset_after_seconds=60.0)

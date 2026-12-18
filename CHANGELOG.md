@@ -8,6 +8,9 @@ versioned separately and only moves when a client can observe a difference.
 
 **Changed**
 
+- The tracked `src/data/universe_kmiall.json` now carries the exchange's current
+  297 KMIALLSHR members, matching the weekly portal refresh: the 26 departed
+  names are gone and the 10 new members are subscribed.
 - The catalogue lists no scrip that trades above 1200 PKR and none that trades
   below 17 PKR. The band is hardcoded in `charts/adapters/tape.py`
   (`PRICE_BAND_PKR`) rather than configured, because it is the owner's own
@@ -249,6 +252,10 @@ versioned separately and only moves when a client can observe a difference.
 
 **Added**
 
+- Compressed backups of the daily store, the finished-session archive and the
+  deep history live in `data-backup/` (`eod.tar.gz`, `archive.tar.gz`,
+  `deep.tar.gz`). The raw working files stay gitignored under `data/`; a fresh
+  checkout restores them by extracting each archive into `data/`.
 - `charts.psx_intraday`, the exchange's current-session print series as
   one-minute bars, with a `sweep` command that banks a whole session into the
   archive. The service runs that sweep once per session, after the close, in

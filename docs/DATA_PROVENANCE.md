@@ -58,8 +58,8 @@ and must never be presented as one.
 - It does not present a still forming minute as a completed candle.
 - It does not claim a delay it has not measured. Each source declares
   `delay_seconds`, and the value is the measured one.
-- It does not redistribute market data. The tape stays on the machine that made
-  it and is never committed, never uploaded and never served to a third party.
-  Finished-session archives are also local and excluded from this public source
-  release. Archive a session on the user's machine before it is needed for
-  offline research; the repository intentionally ships no market history.
+- The raw tape, archive and daily store stay local and gitignored. The owner's
+  repository also carries compressed snapshots in `data-backup/` (daily store,
+  finished-session archive and deep history) so a lost local folder can be
+  restored from the repository. Restored data is served only by this local
+  service and is not sent to a third party.

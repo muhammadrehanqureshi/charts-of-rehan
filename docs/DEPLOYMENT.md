@@ -74,8 +74,8 @@ python -m charts --source tape --sessions
 python -m charts --source tape --day 2026-10-16 --port 8788
 ```
 
-The archive defaults to `data/archive/`, is local runtime data, and must not be
-committed or redistributed. Configure `--archive-dir PATH` to keep it outside
+The archive defaults to `data/archive/`, is local runtime data, and is
+gitignored; compressed backups live in `data-backup/`. Do not redistribute it. Configure `--archive-dir PATH` to keep it outside
 the checkout or restore a separately held private archive. The exact session
 values, `prints`, carried-bar flags, and capture hashes are retained for local
 research. This app does not fetch or reconstruct missing market observations.

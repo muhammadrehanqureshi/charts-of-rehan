@@ -1,9 +1,9 @@
 # Licence and asset position
 
 This project is proprietary (see LICENSE). This public source tree contains no
-font binaries. Market recordings and archived sessions are local runtime data
-and are excluded from publication; do not redistribute them without written
-permission from the relevant data provider.
+font binaries. Market recordings and archived sessions are local runtime data;
+compressed snapshots are kept in `data-backup/` for backup, and must not be
+redistributed without written permission from the relevant data provider.
 
 ## The typefaces
 
@@ -30,7 +30,7 @@ repository.
 
 ## Market data
 
-Market data is not licensed for redistribution by this repository. Personal
-recordings and archived sessions stay outside GitHub, are excluded by
-`.gitignore`, and must be stored in a private data location. Anyone running this
+Market data is not licensed for redistribution by this repository. Raw
+recordings and archived sessions are gitignored; compressed snapshots in
+`data-backup/` exist only to restore the owner's local copy. Anyone running this
 service must obtain and retain data under their own agreement with their venue.

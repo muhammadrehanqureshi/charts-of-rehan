@@ -68,8 +68,8 @@ list, and never invents a bar.
 ## Quick start
 
 Nothing to install for the backend. The tape source stores finished sessions
-in a local, full-precision archive under `data/archive/`; that directory is
-private runtime data, excluded from this public source repository. Archived
+in a local, full-precision archive under `data/archive/`; raw working data is
+gitignored, and compressed backups live under `data-backup/`. Archived
 sessions remain chartable when PSX is closed and the recorder is stopped. To
 build a finished session before later research, run the one-shot archive
 command with a capture available:
@@ -84,7 +84,7 @@ python -m charts --source tape --sessions       # list chartable sessions
 
 ### Where the data lives
 
-Four local, gitignored stores make the charts readable when the exchange is
+Five local, gitignored stores make the charts readable when the exchange is
 closed:
 
 | Path | Holds |
@@ -92,12 +92,28 @@ closed:
 | `data/feed_capture/capture_YYYYMMDD.ndjson` | the live read-only recorder's tape, banked while the market trades |
 | `data/archive/YYYY-MM-DD/` | one finished intraday session, symbol by symbol, with its capture's SHA-256 in the manifest |
 | `data/eod/YYYY-MM-DD.ndjson` | the whole market's daily row for one session; the store keeps a rolling ten-year window |
-| `data/universe/kmiall-members.json` | the exchange's KMIALLSHR membership, refreshed weekly so the catalogue lists the 313 stocks rather than the day table's bonds and futures |
+| `data/universe/kmiall-members.json` | the exchange's KMIALLSHR membership, refreshed weekly so the catalogue lists the 297 scrips rather than the day table's bonds and futures |
 | `data/deep/<rung>/<SYMBOL>.ndjson` | years of coarse bars (5m, 15m, 1h) behind the minute archive, read together with it |
 
+Compressed backups of the daily store, the session archive and the deep history
+live in `data-backup/` so a lost local folder can be restored from the
+repository. Restore and refresh them with:
+
+```bash
+mkdir -p data
+tar -xzf data-backup/eod.tar.gz -C data
+tar -xzf data-backup/archive.tar.gz -C data
+tar -xzf data-backup/deep.tar.gz -C data
+
+# Refresh after new sessions are banked:
+tar -czf data-backup/eod.tar.gz -C data --exclude='eod/.series' eod
+tar -czf data-backup/archive.tar.gz -C data archive
+tar -czf data-backup/deep.tar.gz -C data deep
+```
+
 **The ten-year rule.** This system holds and serves ten years of history and no
-more, counted as an anniversary (`charts/eod.py: HISTORY_YEARS`): on 28 Nov 2026
-the first day of data is 28 Nov 2016 and on 29 Nov 2026 it is 29 Nov 2016. Every
+more, counted as an anniversary (`charts/eod.py: HISTORY_YEARS`): on 21 Dec 2026
+the first day of data is 21 Dec 2016, and on 22 Dec 2026 it is 22 Dec 2016. Every
 rung obeys it - the daily store is pruned to that floor and refuses older rows on
 read, the minute archive banks nothing older, and the deep history store is
 filtered at the same floor - so no chart can show a candle from before the day
@@ -148,8 +164,8 @@ decade can be filled directly with the backfill command above; an existing
 export (`date,symbol,open,high,low,close,volume`) can also be folded in with
 `import-csv`. A private recorder archive can be copied into `data/archive/`
 or named with an archive directory as documented in `docs/DEPLOYMENT.md`.
-Never commit recordings, archive files or the daily store to the public
-repository.
+Keep raw recordings, archive files and the daily store out of commits; update the
+compressed backups in `data-backup/` instead.
 
 The front end needs Node for its development server and its build:
 
@@ -246,13 +262,13 @@ and a fake clock, so none of them waits a real second or touches an exchange.
 - **No synthetic session fill.** A missing bucket stays whitespace; the chart
   never bridges a session break with a flat zero-volume candle.
 - **No secrets or personal history.** The service reads local capture files and
-  public pages. Credentials are not required. Your session archive stays local
-  and is excluded from Git.
+  public pages. Credentials are not required. Raw session archives stay local and
+  are gitignored; compressed backups live in `data-backup/`.
 
 ## License and data
 
 Proprietary, all rights reserved. See [LICENSE](LICENSE) and
 [docs/LICENSE_AND_ASSETS.md](docs/LICENSE_AND_ASSETS.md). This repository
-contains no bundled font binaries or personal market recordings. Your local
-session archives are not part of this public repository and may have separate
-venue redistribution restrictions.
+contains no bundled font binaries. Compressed market-data backups in
+`data-backup/` are the owner's own snapshots; raw working archives are restored
+from them and may have separate venue redistribution restrictions.

@@ -54,6 +54,7 @@ class RollingReadWindowTest(unittest.TestCase):
     def test_the_first_day_is_the_anniversary_and_moves_each_day(self):
         self.assertEqual(decade_start(date(2026, 11, 28)), date(2016, 11, 28))
         self.assertEqual(decade_start(date(2026, 11, 29)), date(2016, 11, 29))
+        self.assertEqual(decade_start(date(2026, 12, 21)), date(2016, 12, 21))
         # A leap anniversary falls back to the last day that exists.
         self.assertEqual(decade_start(date(2028, 2, 29)), date(2018, 2, 28))
 

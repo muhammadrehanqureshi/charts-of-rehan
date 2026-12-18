@@ -36,7 +36,8 @@ Usage::
     python -m charts.scstrade repair --days 30
     python -m charts.scstrade show PRL
 
-The archive is local runtime data and is never committed.
+The archive is local runtime data, gitignored; compressed backups live in
+``data-backup/``.
 """
 
 from __future__ import annotations

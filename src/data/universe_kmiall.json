@@ -1,6 +1,6 @@
 [
   {
-    "symbol": "AASM",
+    "symbol": "AABS",
     "listedIn": [
       "KMIALLSHR"
     ]
@@ -54,12 +54,6 @@
     ]
   },
   {
-    "symbol": "AKGL",
-    "listedIn": [
-      "KMIALLSHR"
-    ]
-  },
-  {
     "symbol": "ALNRS",
     "listedIn": [
       "KMIALLSHR"
@@ -73,6 +67,12 @@
   },
   {
     "symbol": "ANTM",
+    "listedIn": [
+      "KMIALLSHR"
+    ]
+  },
+  {
+    "symbol": "APL",
     "listedIn": [
       "KMIALLSHR"
     ]
@@ -139,12 +139,6 @@
   },
   {
     "symbol": "BAFS",
-    "listedIn": [
-      "KMIALLSHR"
-    ]
-  },
-  {
-    "symbol": "BATA",
     "listedIn": [
       "KMIALLSHR"
     ]
@@ -234,12 +228,6 @@
     ]
   },
   {
-    "symbol": "BRRG",
-    "listedIn": [
-      "KMIALLSHR"
-    ]
-  },
-  {
     "symbol": "BTL",
     "listedIn": [
       "KMIALLSHR"
@@ -271,12 +259,6 @@
   },
   {
     "symbol": "CFL",
-    "listedIn": [
-      "KMIALLSHR"
-    ]
-  },
-  {
-    "symbol": "CHAS",
     "listedIn": [
       "KMIALLSHR"
     ]
@@ -390,25 +372,7 @@
     ]
   },
   {
-    "symbol": "DNCC",
-    "listedIn": [
-      "KMIALLSHR"
-    ]
-  },
-  {
     "symbol": "DOL",
-    "listedIn": [
-      "KMIALLSHR"
-    ]
-  },
-  {
-    "symbol": "DSL",
-    "listedIn": [
-      "KMIALLSHR"
-    ]
-  },
-  {
-    "symbol": "DWSM",
     "listedIn": [
       "KMIALLSHR"
     ]
@@ -433,12 +397,6 @@
   },
   {
     "symbol": "ELCM",
-    "listedIn": [
-      "KMIALLSHR"
-    ]
-  },
-  {
-    "symbol": "ELSM",
     "listedIn": [
       "KMIALLSHR"
     ]
@@ -481,12 +439,6 @@
   },
   {
     "symbol": "FANM",
-    "listedIn": [
-      "KMIALLSHR"
-    ]
-  },
-  {
-    "symbol": "FASM",
     "listedIn": [
       "KMIALLSHR"
     ]
@@ -654,6 +606,12 @@
     ]
   },
   {
+    "symbol": "GAMON",
+    "listedIn": [
+      "KMIALLSHR"
+    ]
+  },
+  {
     "symbol": "GATI",
     "listedIn": [
       "KMIALLSHR"
@@ -780,12 +738,6 @@
     ]
   },
   {
-    "symbol": "HAFL",
-    "listedIn": [
-      "KMIALLSHR"
-    ]
-  },
-  {
     "symbol": "HALEON",
     "listedIn": [
       "KMIALLSHR"
@@ -894,12 +846,6 @@
     ]
   },
   {
-    "symbol": "INKL",
-    "listedIn": [
-      "KMIALLSHR"
-    ]
-  },
-  {
     "symbol": "IPAK",
     "listedIn": [
       "KMIALLSHR"
@@ -948,12 +894,6 @@
     ]
   },
   {
-    "symbol": "JDWS",
-    "listedIn": [
-      "KMIALLSHR"
-    ]
-  },
-  {
     "symbol": "JSML",
     "listedIn": [
       "KMIALLSHR"
@@ -978,19 +918,7 @@
     ]
   },
   {
-    "symbol": "KEL",
-    "listedIn": [
-      "KMIALLSHR"
-    ]
-  },
-  {
     "symbol": "KHYT",
-    "listedIn": [
-      "KMIALLSHR"
-    ]
-  },
-  {
-    "symbol": "KOHC",
     "listedIn": [
       "KMIALLSHR"
     ]
@@ -1056,12 +984,6 @@
     ]
   },
   {
-    "symbol": "LOTCHEM",
-    "listedIn": [
-      "KMIALLSHR"
-    ]
-  },
-  {
     "symbol": "LPGL",
     "listedIn": [
       "KMIALLSHR"
@@ -1098,12 +1020,6 @@
     ]
   },
   {
-    "symbol": "MEHT",
-    "listedIn": [
-      "KMIALLSHR"
-    ]
-  },
-  {
     "symbol": "MERIT",
     "listedIn": [
       "KMIALLSHR"
@@ -1111,12 +1027,6 @@
   },
   {
     "symbol": "MFFL",
-    "listedIn": [
-      "KMIALLSHR"
-    ]
-  },
-  {
-    "symbol": "MFL",
     "listedIn": [
       "KMIALLSHR"
     ]
@@ -1134,12 +1044,6 @@
     ]
   },
   {
-    "symbol": "MQTM",
-    "listedIn": [
-      "KMIALLSHR"
-    ]
-  },
-  {
     "symbol": "MRNS",
     "listedIn": [
       "KMIALLSHR"
@@ -1147,6 +1051,12 @@
   },
   {
     "symbol": "MSCL",
+    "listedIn": [
+      "KMIALLSHR"
+    ]
+  },
+  {
+    "symbol": "MSOT",
     "listedIn": [
       "KMIALLSHR"
     ]
@@ -1176,13 +1086,13 @@
     ]
   },
   {
-    "symbol": "NATM",
+    "symbol": "NCML",
     "listedIn": [
       "KMIALLSHR"
     ]
   },
   {
-    "symbol": "NCML",
+    "symbol": "NCPL",
     "listedIn": [
       "KMIALLSHR"
     ]
@@ -1212,7 +1122,7 @@
     ]
   },
   {
-    "symbol": "NONS",
+    "symbol": "NOVENTRA",
     "listedIn": [
       "KMIALLSHR"
     ]
@@ -1296,6 +1206,12 @@
     ]
   },
   {
+    "symbol": "PECO",
+    "listedIn": [
+      "KMIALLSHR"
+    ]
+  },
+  {
     "symbol": "PIBTL",
     "listedIn": [
       "KMIALLSHR"
@@ -1321,12 +1237,6 @@
   },
   {
     "symbol": "PKGS",
-    "listedIn": [
-      "KMIALLSHR"
-    ]
-  },
-  {
-    "symbol": "PMRS",
     "listedIn": [
       "KMIALLSHR"
     ]
@@ -1369,12 +1279,6 @@
   },
   {
     "symbol": "PRL",
-    "listedIn": [
-      "KMIALLSHR"
-    ]
-  },
-  {
-    "symbol": "PSEL",
     "listedIn": [
       "KMIALLSHR"
     ]
@@ -1494,12 +1398,6 @@
     ]
   },
   {
-    "symbol": "SELECT",
-    "listedIn": [
-      "KMIALLSHR"
-    ]
-  },
-  {
     "symbol": "SERT",
     "listedIn": [
       "KMIALLSHR"
@@ -1525,6 +1423,12 @@
   },
   {
     "symbol": "SHDT",
+    "listedIn": [
+      "KMIALLSHR"
+    ]
+  },
+  {
+    "symbol": "SHEZ",
     "listedIn": [
       "KMIALLSHR"
     ]
@@ -1674,12 +1578,6 @@
     ]
   },
   {
-    "symbol": "STML",
-    "listedIn": [
-      "KMIALLSHR"
-    ]
-  },
-  {
     "symbol": "STYLERS",
     "listedIn": [
       "KMIALLSHR"
@@ -1776,6 +1674,12 @@
     ]
   },
   {
+    "symbol": "TPLP",
+    "listedIn": [
+      "KMIALLSHR"
+    ]
+  },
+  {
     "symbol": "TPLRF1",
     "listedIn": [
       "KMIALLSHR"
@@ -1812,12 +1716,6 @@
     ]
   },
   {
-    "symbol": "UNITY",
-    "listedIn": [
-      "KMIALLSHR"
-    ]
-  },
-  {
     "symbol": "UPFL",
     "listedIn": [
       "KMIALLSHR"
@@ -1849,6 +1747,12 @@
   },
   {
     "symbol": "WAVES",
+    "listedIn": [
+      "KMIALLSHR"
+    ]
+  },
+  {
+    "symbol": "WAVESAPP",
     "listedIn": [
       "KMIALLSHR"
     ]

@@ -135,7 +135,7 @@ HEARTBEAT_SECONDS = 5.0
 #: universe file and the recorder died at start with FileNotFoundError while
 #: the caller kept reporting success: measured 2026-10-14 on a GitHub Actions
 #: runner, five consecutive 30 second cycles faulted without a single bar.
-#: This file carries the 319 KMIALLSHR members, so every machine subscribes to
+#: This file carries the 297 KMIALLSHR members, so every machine subscribes to
 #: the same list (SO-3).
 UNIVERSE_FILE = ROOT / "src" / "data" / "universe_kmiall.json"
 CAPTURE_DIR = ROOT / "data" / "feed_capture"
