@@ -256,6 +256,10 @@ versioned separately and only moves when a client can observe a difference.
   deep history live in `data-backup/` (`eod.tar.gz`, `archive.tar.gz`,
   `deep.tar.gz`). The raw working files stay gitignored under `data/`; a fresh
   checkout restores them by extracting each archive into `data/`.
+- `python scripts/backup_data.py` repacks `data/eod`, `data/archive` and
+  `data/deep` into the three compressed archives in `data-backup/`, skipping
+  the derived `.series` cache, so the repository backup is one command to
+  refresh.
 - `charts.psx_intraday`, the exchange's current-session print series as
   one-minute bars, with a `sweep` command that banks a whole session into the
   archive. The service runs that sweep once per session, after the close, in
