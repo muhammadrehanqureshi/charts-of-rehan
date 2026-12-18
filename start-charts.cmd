@@ -18,7 +18,7 @@ rem recorder is dead - that is the stall this file used to leave behind, the
 rem "where is the data" morning. This check runs once per click, never as a
 rem poll loop.
 rem
-The recorder runs in a HIDDEN window, not a minimised one. Its process was
+rem The recorder runs in a HIDDEN window, not a minimised one. Its process was
 rem ended from outside twice with no error and no crash report - at 14:50 on
 rem 2026-12-11, which cost the afternoon of a Friday, and at 11:19 on
 rem 2026-12-12 - and a closed console window is exactly what that looks like.
