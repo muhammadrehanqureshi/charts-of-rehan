@@ -319,8 +319,8 @@ export function Watchlist(props: WatchlistProps) {
             <button
               type="button"
               className="watchlist__tool"
-              aria-label="Add symbol to the watchlist"
-              title="Add a symbol"
+              aria-label="Add scrip to the watchlist"
+              title="Add a scrip"
               onClick={onSearchOpen}
             >
               +
@@ -333,7 +333,7 @@ export function Watchlist(props: WatchlistProps) {
             <thead>
               <tr>
                 <th scope="col" className="watchlist__th watchlist__th--symb">
-                  Symbol
+                  Scrip
                 </th>
                 <th scope="col" className="watchlist__th">Last</th>
                 <th scope="col" className="watchlist__th">Chg%</th>
@@ -350,7 +350,7 @@ export function Watchlist(props: WatchlistProps) {
                   <td colSpan={8} className="watchlist__quiet">
                     {loading
                       ? "Reading the catalogue…"
-                      : "Your list is empty. Use + to put symbols on it."}
+                      : "Your list is empty. Use + to put scrips on it."}
                   </td>
                 </tr>
               ) : watch.map((name) => {
@@ -443,11 +443,11 @@ export function Watchlist(props: WatchlistProps) {
         </p>
       </section>
 
-      <section className="detail" aria-label="Symbol detail">
+      <section className="detail" aria-label="Scrip detail">
         {detail === undefined ? (
           <p className="detail__quiet">
             {symbol.length === 0
-              ? "No symbol chosen"
+              ? "No scrip chosen"
               : `${symbol} has no row in this session's catalogue`}
           </p>
         ) : (

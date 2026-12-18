@@ -129,9 +129,9 @@ export function ChartSettingsDialog(props: ChartSettingsProps) {
                  onChange={(event) => onAppearance({ down: event.target.value })} />
         </label>
         <label className="settings-row settings-row--check">
-          <span>Symbol watermark</span>
+          <span>Scrip watermark</span>
           <input type="checkbox" checked={appearance.watermarkOn}
-                 aria-label="Symbol watermark"
+                 aria-label="Scrip watermark"
                  onChange={(event) =>
                    onAppearance({ watermarkOn: event.target.checked })} />
         </label>

@@ -684,7 +684,7 @@ export function App() {
 
   const emptyNote = useMemo(() => {
     if (symbol.length === 0) {
-      return "Choose a symbol to draw.";
+      return "Choose a scrip to draw.";
     }
     if (feed.meta.payload === null) {
       return "Waiting for the service to answer…";

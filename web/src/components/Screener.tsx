@@ -176,7 +176,7 @@ export function Screener(props: ScreenerProps) {
   );
 
   return (
-    <section className="screener" aria-label="Stock screener">
+    <section className="screener" aria-label="Scrip screener">
       <header className="screener__head">
         <h2 className="screener__title">Screener</h2>
         <span className="screener__facts">
@@ -187,8 +187,8 @@ export function Screener(props: ScreenerProps) {
         <input
           type="search"
           className="screener__search"
-          placeholder="Filter symbols"
-          aria-label="Filter symbols"
+          placeholder="Filter scrips"
+          aria-label="Filter scrips"
           value={query}
           onChange={(event) => setQuery(event.target.value)}
         />
@@ -210,7 +210,7 @@ export function Screener(props: ScreenerProps) {
         <table className="screener__table">
           <thead>
             <tr>
-              {head("symbol", "Symbol", false)}
+              {head("symbol", "Scrip", false)}
               {head("price", "Last")}
               {head("change", "Chg")}
               {head("change", "Chg%")}
@@ -230,7 +230,7 @@ export function Screener(props: ScreenerProps) {
                 <td colSpan={10} className="screener__quiet">
                   {loading
                     ? "Waiting for the catalogue…"
-                    : "No symbol matches this filter in this session."}
+                    : "No scrip matches this filter in this session."}
                 </td>
               </tr>
             ) : shown.map((item) => {

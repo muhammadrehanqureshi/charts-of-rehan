@@ -116,8 +116,8 @@ export function SymbolSearch(props: SymbolSearchProps) {
   };
 
   const headline = action === "add"
-    ? "Add a symbol to the watchlist"
-    : "Choose a symbol";
+    ? "Add a scrip to the watchlist"
+    : "Choose a scrip";
 
   return (
     <>
@@ -135,7 +135,7 @@ export function SymbolSearch(props: SymbolSearchProps) {
           value={query}
           spellCheck={false}
           autoComplete="off"
-          placeholder="Search the PSX tape…"
+          placeholder="Search for a KMIALL scrip…"
           onChange={(event) => setQuery(event.target.value)}
           onKeyDown={(event) => {
             if (event.key === "ArrowDown") {
@@ -155,8 +155,8 @@ export function SymbolSearch(props: SymbolSearchProps) {
         ) : matches.length === 0 ? (
           <p className="quicksearch__quiet">
             {query.trim().length === 0
-              ? "The service reported no symbols for this session"
-              : `Nothing on the tape matches ${query.trim().toUpperCase()}`}
+              ? "The service reported no scrips for this session"
+              : `Nothing in the catalogue matches ${query.trim().toUpperCase()}`}
           </p>
         ) : (
           <ul className="quicksearch__list" id="quicksearch-options"
@@ -195,8 +195,8 @@ export function SymbolSearch(props: SymbolSearchProps) {
         )}
         <p className="quicksearch__foot">
           ↑ ↓ walk · enter opens · esc closes - {matches.length === rows.length
-            ? `${rows.length} symbols`
-            : `${matches.length} of ${rows.length} symbols`}
+            ? `${rows.length} scrips`
+            : `${matches.length} of ${rows.length} scrips`}
         </p>
       </div>
     </>
