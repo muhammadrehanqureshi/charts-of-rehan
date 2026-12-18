@@ -181,6 +181,8 @@ export interface SessionRow {
   readonly day: string;
   readonly current: boolean;
   readonly archived: boolean;
+  /** True when only the exchange's daily row is stored for this day. */
+  readonly eod?: boolean;
   readonly capture: CaptureIdentity | null;
   readonly archive: ArchiveSummary | null;
   readonly sources: readonly string[];
@@ -1008,6 +1010,8 @@ export function parseSessions(raw: unknown): SessionsReport {
           day: str(row["day"], `${path}.day`),
           current: bool(row["current"], `${path}.current`),
           archived: bool(row["archived"], `${path}.archived`),
+          eod: row["eod"] === undefined ? false
+            : bool(row["eod"], `${path}.eod`),
           capture: parseCapture(row["capture"], `${path}.capture`),
           archive,
           sources: array(row["sources"] ?? [], `${path}.sources`).map(

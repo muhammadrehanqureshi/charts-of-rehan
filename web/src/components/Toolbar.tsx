@@ -17,6 +17,28 @@ import type { Resolution, SessionRow } from "../api/types";
 import { TIMEFRAMES, timeframeLabel } from "../chart/timeframes";
 import { SessionCalendar } from "./SessionCalendar";
 
+function ReloadGlyph() {
+  return (
+    <svg viewBox="0 0 24 24" width="16" height="16" fill="none"
+      stroke="currentColor" strokeWidth="1.9" strokeLinecap="round"
+      strokeLinejoin="round" aria-hidden="true">
+      <path d="M20 11a8 8 0 1 0-2.34 5.66" />
+      <path d="M20 4v7h-7" />
+    </svg>
+  );
+}
+
+function SettingsGlyph() {
+  return (
+    <svg viewBox="0 0 24 24" width="16" height="16" fill="none"
+      stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"
+      strokeLinejoin="round" aria-hidden="true">
+      <circle cx="12" cy="12" r="3" />
+      <path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.87-.34 1.7 1.7 0 0 0-1.03 1.56V21a2 2 0 1 1-4 0v-.09a1.7 1.7 0 0 0-1.12-1.56 1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.7 1.7 0 0 0 .34-1.87 1.7 1.7 0 0 0-1.56-1.03H3a2 2 0 1 1 0-4h.09a1.7 1.7 0 0 0 1.56-1.12 1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.7 1.7 0 0 0 1.87.34h.01A1.7 1.7 0 0 0 10 4.09V4a2 2 0 1 1 4 0v.09a1.7 1.7 0 0 0 1.03 1.56 1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.7 1.7 0 0 0-.34 1.87v.01a1.7 1.7 0 0 0 1.56 1.03H21a2 2 0 1 1 0 4h-.09a1.7 1.7 0 0 0-1.51 1.03z" />
+    </svg>
+  );
+}
+
 export interface ToolbarProps {
   readonly symbol: string;
   readonly resolution: Resolution;
@@ -147,13 +169,13 @@ export function Toolbar(props: ToolbarProps) {
                 disabled={busy}
                 aria-label="Reload the chart from the service"
                 title={busy ? "Loading…" : "Reload"}>
-          ↻
+          <ReloadGlyph />
         </button>
         <button type="button" className="toolbar__icon"
                 aria-label="Open the chart settings"
                 title="Chart settings"
                 onClick={onOpenSettings}>
-          ⚙
+          <SettingsGlyph />
         </button>
       </div>
     </header>

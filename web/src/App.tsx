@@ -669,8 +669,15 @@ export function App() {
 
   const chooseDay = useCallback((next: string) => {
     setDay(next);
+    // A day the daily store alone holds has no minute tape behind it. Open
+    // it on the daily rung instead of asking for a minute session that does
+    // not exist, so every day on the ten-year calendar is really selectable.
+    const row = sessions.find((item) => item.day === next);
+    if (row?.eod === true && !isCalendarRung(resolution)) {
+      setResolution("1D");
+    }
     window.location.hash = next.length > 0 ? `${symbol}/${next}` : symbol;
-  }, [symbol]);
+  }, [symbol, sessions, resolution]);
 
 
   const session = feed.meta.session;
