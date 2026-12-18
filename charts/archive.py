@@ -62,8 +62,8 @@ ROOT = Path(__file__).resolve().parents[1]
 #: Bumped when the row or manifest shape changes in a way a reader must know.
 ARCHIVE_VERSION = 1
 
-#: Where the archive lives by default. ``data/`` is gitignored: the market
-#: data is the owner's, never the repository's.
+#: Where the archive lives by default. ``data/`` is gitignored; compressed
+#: backups live in ``data-backup/``.
 DEFAULT_ARCHIVE_DIR = ROOT / "data" / "archive"
 
 #: Where a capture file is looked for by default: this project's own two

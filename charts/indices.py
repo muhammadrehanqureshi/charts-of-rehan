@@ -14,8 +14,8 @@ Layout::
 
 A row carries the same fields as a bar plus the index name. A day is written
 once, whole, and never edited: a partial day is not a day, so banking happens
-only for a finished session. ``data/`` is gitignored; the market data is the
-owner's.
+only for a finished session. ``data/`` is gitignored; compressed backups of the
+durable stores live in ``data-backup/``.
 """
 
 from __future__ import annotations

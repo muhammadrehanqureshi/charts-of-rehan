@@ -21,8 +21,9 @@ Two facts make that honest instead of dangerous:
 
 The store is ``data/eod/YYYY-MM-DD.ndjson``, one JSON row per line, sorted
 by symbol, written once and never edited: the same shape the session
-archive uses, at daily grain. ``data/`` is gitignored - the market data is
-the owner's, never the repository's.
+archive uses, at daily grain. ``data/`` is gitignored; compressed backups of
+the store live in ``data-backup/`` so a lost checkout can be restored from the
+repository.
 
 Command line::
 
