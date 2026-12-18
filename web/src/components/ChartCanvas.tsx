@@ -601,6 +601,8 @@ export function ChartCanvas(props: ChartCanvasProps) {
   const wrapper = useRef<HTMLDivElement | null>(null);
   const surface = useRef<HTMLDivElement | null>(null);
   const legend = useRef<HTMLDivElement | null>(null);
+  /** The price tag that follows the pointer across the price pane. */
+  const priceTip = useRef<HTMLDivElement | null>(null);
   /** The overlay layer the study panes' own legends are written into. */
   const studyLayer = useRef<HTMLDivElement | null>(null);
   /**
@@ -1660,17 +1662,38 @@ export function ChartCanvas(props: ChartCanvasProps) {
 
   /** The pointer over a kept drawing shows the grab cursor. */
   const onWrapperMove = (event: React.PointerEvent<HTMLDivElement>) => {
-    if (drawingActive || editRef.current !== null) {
-      return;
-    }
     const state = engine.current;
     const el = wrapper.current;
     if (state === null || el === null) {
       return;
     }
     const rect = el.getBoundingClientRect();
-    const found = drawingAt(state, event.clientX - rect.left,
-      event.clientY - rect.top);
+    const x = event.clientX - rect.left;
+    const y = event.clientY - rect.top;
+    // The price at the pointer's own height: read from the candle scale so
+    // the tag names the exact price under the cursor, not only a bar's close.
+    const tip = priceTip.current;
+    if (tip !== null) {
+      const pane = state.chart.panes()[0];
+      const paneHeight = pane === undefined ? rect.height : pane.getHeight();
+      const price = y >= 0 && y <= paneHeight
+        ? state.candles.coordinateToPrice(y) : null;
+      if (price === null || !Number.isFinite(price) || x < 0
+          || x > rect.width) {
+        tip.hidden = true;
+      } else {
+        tip.textContent = formatPrice(price, 2);
+        const width = tip.offsetWidth;
+        const left = x + 14 + width > rect.width ? x - 14 - width : x + 14;
+        tip.style.transform =
+          `translate(${Math.round(left)}px, ${Math.round(y)}px) translateY(-50%)`;
+        tip.hidden = false;
+      }
+    }
+    if (drawingActive || editRef.current !== null) {
+      return;
+    }
+    const found = drawingAt(state, x, y);
     setHovering(found !== null);
   };
 
@@ -1814,7 +1837,12 @@ export function ChartCanvas(props: ChartCanvasProps) {
       ref={wrapper}
       onPointerDownCapture={onWrapperDown}
       onPointerMoveCapture={onWrapperMove}
-      onPointerLeave={() => setHovering(false)}
+      onPointerLeave={() => {
+        setHovering(false);
+        if (priceTip.current !== null) {
+          priceTip.current.hidden = true;
+        }
+      }}
     >
       <div
         ref={surface}
@@ -1834,6 +1862,8 @@ export function ChartCanvas(props: ChartCanvasProps) {
       </p>
       {/* The TV legend: OHLC + change, live under the pointer. */}
       <div className="tv-legend" ref={legend} aria-live="off" />
+      {/* The price at the pointer's own point, right beside the cursor. */}
+      <div className="tv-price-tip" ref={priceTip} hidden aria-hidden="true" />
       {/* Each study pane names itself at its own top-left. */}
       <div className="tv-studies" ref={studyLayer} aria-hidden="true" />
       {/* The drawing overlay: interactive only while a tool is picked, so
