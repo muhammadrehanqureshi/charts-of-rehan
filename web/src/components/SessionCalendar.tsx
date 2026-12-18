@@ -27,6 +27,28 @@ const monthFormat = new Intl.DateTimeFormat("en-GB", {
   month: "long",
 });
 
+function CalendarGlyph() {
+  return (
+    <svg className="toolbar__day-glyph" viewBox="0 0 24 24" width="15"
+      height="15" fill="none" stroke="currentColor" strokeWidth="1.9"
+      strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <rect x="3" y="5" width="18" height="16" rx="2.5" />
+      <path d="M8 3v4M16 3v4M3 10h18" />
+      <path d="M8 14h.01M12 14h.01M16 14h.01M8 17.5h.01M12 17.5h.01" />
+    </svg>
+  );
+}
+
+function CaretGlyph() {
+  return (
+    <svg className="cal__caret-glyph" viewBox="0 0 24 24" width="11"
+      height="11" fill="none" stroke="currentColor" strokeWidth="2.2"
+      strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="m6 9 6 6 6-6" />
+    </svg>
+  );
+}
+
 const pad = (value: number): string => String(value).padStart(2, "0");
 const dayKey = (year: number, month: number, day: number): string =>
   `${year}-${pad(month + 1)}-${pad(day)}`;
@@ -156,9 +178,13 @@ export function SessionCalendar(props: SessionCalendarProps) {
         title="Pick a session from the calendar"
         onClick={() => setOpen((value) => !value)}
       >
-        <span className="toolbar__day-icon" aria-hidden="true">▦</span>
+        <span className="toolbar__day-icon" aria-hidden="true">
+          <CalendarGlyph />
+        </span>
         <span className="toolbar__day-label">{label}</span>
-        <span className="toolbar__symbol-caret" aria-hidden="true">▾</span>
+        <span className="toolbar__day-caret" aria-hidden="true">
+          <CaretGlyph />
+        </span>
       </button>
 
       {open ? (
@@ -181,16 +207,19 @@ export function SessionCalendar(props: SessionCalendarProps) {
             >
               {monthFormat.format(new Date(Date.UTC(cursor.year, cursor.month, 2)))}
             </span>
-            <select
-              className="cal__year"
-              aria-label="Year"
-              value={cursor.year}
-              onChange={(event) => chooseYear(Number(event.target.value))}
-            >
-              {years.map((year) => (
-                <option key={year} value={year}>{year}</option>
-              ))}
-            </select>
+            <span className="cal__yearwrap">
+              <select
+                className="cal__year"
+                aria-label="Year"
+                value={cursor.year}
+                onChange={(event) => chooseYear(Number(event.target.value))}
+              >
+                {years.map((year) => (
+                  <option key={year} value={year}>{year}</option>
+                ))}
+              </select>
+              <CaretGlyph />
+            </span>
             <button
               type="button"
               className="cal__arrow"
@@ -220,7 +249,7 @@ export function SessionCalendar(props: SessionCalendarProps) {
               const isDrawn = key === drawnDay;
               const level = row === undefined
                 ? "none"
-                : row.archived ? "stored" : "live";
+                : (row.archived || row.eod === true) ? "stored" : "live";
               return (
                 <button
                   key={key}
@@ -231,10 +260,12 @@ export function SessionCalendar(props: SessionCalendarProps) {
                   aria-pressed={isDrawn}
                   aria-label={row === undefined
                     ? `${key}, no session stored`
-                    : `${key}, ${row.archived ? "stored session" : "session"}`}
+                    : `${key}, ${row.archived ? "stored session"
+                      : row.eod ? "daily history" : "session"}`}
                   title={row === undefined
                     ? "No session stored for this day"
-                    : `${row.day}${row.current ? " · today" : ""}`}
+                    : row.eod ? `${row.day} · daily history`
+                      : `${row.day}${row.current ? " · today" : ""}`}
                   onClick={() => {
                     onDay(key);
                     setOpen(false);
@@ -260,7 +291,7 @@ export function SessionCalendar(props: SessionCalendarProps) {
             <span className="cal__count">
               {sessions.length === 0
                 ? "No sessions reported"
-                : `${sessions.length} stored`}
+                : `${sessions.length.toLocaleString("en-US")} stored`}
             </span>
           </div>
         </div>

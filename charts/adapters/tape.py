@@ -1618,13 +1618,18 @@ class TapeSource:
     def archive_summary(self, day: date | str):
         return self._archive.summary(day)
 
-    def sessions(self, *, hashes: bool = False) -> list[dict]:
+    def sessions(self, *, hashes: bool = False,
+                 calendar: bool = False) -> list[dict]:
         """Every session this service can draw, newest first.
 
         A session is listed when a capture file exists for it (today, or a
         day whose recording is still on disk) or when it is in the archive,
         so the answer is exactly "what can be charted right now", not a
-        guess about what might have been recorded.
+        guess about what might have been recorded. With ``calendar`` the
+        exchange's own daily store is listed too: those days can be drawn on
+        the daily, weekly and monthly rungs even when no intraday recording
+        exists for them, and the ten-year calendar must let the reader pick
+        every one of them.
         """
         rows: dict[str, dict] = {}
         for directory in self._capture_dirs:
@@ -1645,7 +1650,25 @@ class TapeSource:
             entry["archived"] = True
             entry["archive"] = summary
 
-        today = self.today().isoformat()
+        today_day = self.today()
+        today = today_day.isoformat()
+        if calendar:
+            window_start = self._window_start()
+            try:
+                stored_days = self._eod.days()
+            except OSError:
+                stored_days = []
+            for day_text in stored_days:
+                if day_text in rows:
+                    continue
+                try:
+                    banked = date.fromisoformat(day_text)
+                except ValueError:
+                    continue
+                if banked < window_start or banked > today_day:
+                    continue
+                rows[day_text] = {"day": day_text, "captures": [],
+                                  "archived": False, "eod": True}
         out: list[dict] = []
         for day in sorted(rows, reverse=True):
             entry = rows[day]
@@ -1670,6 +1693,8 @@ class TapeSource:
                         date.fromisoformat(day))
                 ],
             }
+            if entry.get("eod"):
+                row["eod"] = True
             if newest is not None:
                 facts = identify(newest, hash_file=hashes)
                 row["capture"] = facts

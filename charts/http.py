@@ -430,7 +430,12 @@ class ChartHandler(BaseHTTPRequestHandler):
         exactly which days exist and which of them are stored durably.
         """
         lister = getattr(self.state.source, "sessions", None)
-        rows = lister(hashes=False) if callable(lister) else []
+        rows = []
+        if callable(lister):
+            try:
+                rows = lister(hashes=False, calendar=True)
+            except TypeError:
+                rows = lister(hashes=False)
         self._send_json({
             "ok": True,
             "today": sessions.law.as_karachi(self.state.moment()).date().isoformat(),
