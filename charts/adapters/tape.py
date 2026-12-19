@@ -2842,8 +2842,15 @@ class TapeSource:
             official = [self._at_noon(bar) for bar in official]
             if daily:
                 first_day = official[0].t[:10]
-                anchor_bar = next(
-                    (bar for bar in daily if bar.t[:10] < first_day), None)
+                # Anchor the proxy on the newest day before the official
+                # chain, so the two series meet at the splice. Anchoring on
+                # the first proxy day multiplies the whole decade by the
+                # decade's total return and prints millions beside the index.
+                anchor_bar = None
+                for bar in daily:
+                    if bar.t[:10] >= first_day:
+                        break
+                    anchor_bar = bar
                 anchor = anchor_bar.c if anchor_bar is not None else 0.0
                 scale = (official[0].o / anchor
                          if anchor > 0 and official[0].o > 0 else 1.0)

@@ -38,6 +38,7 @@ from src.data import index_feed  # noqa: E402
 from charts.adapters.tape import (  # noqa: E402
     INDEX_KSE100, SOURCE_INDEX, SOURCE_INDEX_PROXY, TapeSource,
 )
+from charts.eod import EodStore  # noqa: E402
 
 KARACHI = timezone(timedelta(hours=5), name="Asia/Karachi")
 MONDAY = date(2026, 10, 12)
@@ -304,6 +305,24 @@ class ServedIndexTest(IndexFeedCase):
         tuesday_daily = source.history("KSE100", "1D", day=TUESDAY)
         self.assertEqual(len(tuesday_daily), 1)
         self.assertEqual(tuesday_daily[0].c, 166700.0)
+
+    def test_the_daily_proxy_meets_the_official_chain_without_a_jump(self):
+        # The decade proxy is scaled to the last proxy day before the real
+        # chain. Anchoring on the first day magnified a 1,400 level to more
+        # than five figures beside the official 28,000 open.
+        store = EodStore(self.tmp / "eod")
+        closes = 100.0, 110.0, 120.0, 130.0, 140.0
+        for offset, close in enumerate(closes):
+            day = date(2026, 10, 5) + timedelta(days=offset)
+            store.save(day, [{"symbol": "TEST", "o": 100.0, "h": 110.0,
+                              "l": 95.0, "c": close, "v": 1000.0}])
+        self.write_captures(exs_frame("10/12/2026 10:05:34 AM", 28000.0))
+        bars = self.source().history("KSE100", "1D")
+        by_day = {bar.t[:10]: bar for bar in bars}
+        self.assertAlmostEqual(by_day["2026-10-09"].c, 28000.0, places=2)
+        self.assertAlmostEqual(by_day["2026-10-09"].o, 20000.0, places=2)
+        self.assertAlmostEqual(by_day["2026-10-08"].c, 26000.0, places=2)
+        self.assertAlmostEqual(by_day["2026-10-12"].c, 28000.0, places=2)
 
 
 if __name__ == "__main__":
