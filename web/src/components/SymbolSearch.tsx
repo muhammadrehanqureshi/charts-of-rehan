@@ -155,8 +155,8 @@ export function SymbolSearch(props: SymbolSearchProps) {
         ) : matches.length === 0 ? (
           <p className="quicksearch__quiet">
             {query.trim().length === 0
-              ? "The service reported no scrips for this session"
-              : `Nothing in the catalogue matches ${query.trim().toUpperCase()}`}
+              ? "The service reported no scrips for this session."
+              : `Nothing in the catalogue matches ${query.trim().toUpperCase()}.`}
           </p>
         ) : (
           <ul className="quicksearch__list" id="quicksearch-options"
@@ -194,7 +194,7 @@ export function SymbolSearch(props: SymbolSearchProps) {
           </ul>
         )}
         <p className="quicksearch__foot">
-          ↑ ↓ walk · enter opens · esc closes - {matches.length === rows.length
+          ↑ ↓ Walk · Enter opens · Esc closes - {matches.length === rows.length
             ? `${rows.length} scrips`
             : `${matches.length} of ${rows.length} scrips`}
         </p>

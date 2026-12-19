@@ -99,7 +99,7 @@ export function marketChip(
 /** What the chip says on hover: the band it is inside, or what comes next. */
 function marketTitle(market: MarketContext | null): string {
   if (market === null) {
-    return "The service has not answered yet";
+    return "The service has not answered yet.";
   }
   const parts: string[] = [`${sentenceStart(market.phase)} · ${market.timezone}`];
   if (market.band !== null) {
@@ -111,7 +111,7 @@ function marketTitle(market: MarketContext | null): string {
         `${market.next_event.at}`,
     );
   }
-  return parts.join(" · ");
+  return parts.join(" · ") + ".";
 }
 
 /** The reader's clock, on Karachi time, as a chart terminal shows it. */

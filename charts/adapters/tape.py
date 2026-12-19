@@ -1132,8 +1132,8 @@ class TapeSource:
         primary["days"] = per_day
         if not per_day:
             primary["notes"] = [
-                "no broker tape is banked for the newest sessions, so there "
-                "are no per-day totals to list"]
+                "No broker tape is banked for the newest sessions, so there "
+                "are no per-day totals to list."]
         return primary
 
     def _prints_report(self, wanted: str, session: date,
@@ -1304,13 +1304,13 @@ class TapeSource:
                 days_served.append(candidate.isoformat())
             elif "no broker tape" not in report["note"]:
                 days_missing.append(candidate.isoformat())
-        note = ("" if days_served else "no broker tape is banked for any "
+        note = ("" if days_served else "There is no broker tape banked for any "
                 "of the newest sessions, so there is no per-minute buy/sell "
-                "split to read")
+                "split to read.")
         if days_missing:
-            note = (f"{note}; " if note else "") + (
-                f"sessions without a capture on disk "
-                f"({', '.join(days_missing)}) are absent")
+            note = (f"{note} " if note else "") + (
+                f"Sessions without a capture on disk "
+                f"({', '.join(days_missing)}) are absent.")
         return {"symbol": wanted,
                 "day": (days_served[0] if days_served
                         else self.flow_day().isoformat()),
@@ -1322,14 +1322,14 @@ class TapeSource:
         if path is None:
             return {"symbol": wanted, "day": session.isoformat(),
                     "minutes": [],
-                    "note": f"no broker tape is banked for "
+                    "note": f"There is no broker tape banked for "
                             f"{session.isoformat()}, so there is no "
-                            f"per-minute buy/sell split to read"}
+                            f"per-minute buy/sell split to read."}
         try:
             stat = path.stat()
         except OSError:
             return {"symbol": wanted, "day": session.isoformat(),
-                    "minutes": [], "note": "the capture could not be read"}
+                    "minutes": [], "note": "The capture could not be read."}
         identity = f"capture:{path.name}:{stat.st_size}:{stat.st_mtime_ns}"
         finished = session < self.today()
         if self._pane_cache is not None and finished:
@@ -1372,16 +1372,16 @@ class TapeSource:
             return {"symbol": wanted,
                     "note": f"{wanted} is an index: the venue prices it "
                             f"from its members' prints and does not publish "
-                            f"a bid and ask, so there is no order book"}
+                            f"a bid and ask, so there is no order book."}
         session = self.flow_day(day)
         path = self.capture_for(session)
         if path is None:
             return {"symbol": wanted, "day": session.isoformat(),
                     "bid": None, "bid_size": None, "ask": None,
                     "ask_size": None, "last": None, "at": None,
-                    "note": f"no broker tape is banked for "
+                    "note": f"No broker tape is banked for "
                             f"{session.isoformat()}, so the book has no "
-                            f"observation to show"}
+                            f"observation to show."}
         try:
             observed = self._latest_book(session).get(wanted)
         except UpstreamError as exc:
@@ -1395,7 +1395,7 @@ class TapeSource:
                     "ask_size": None, "last": None, "at": None,
                     "note": f"{wanted}'s book has not been observed in this "
                             f"session's tape yet; a thin scrip may sit "
-                            f"without a resting quote"}
+                            f"without a resting quote."}
         last = observed["last"]
         if session != self.today():
             # A finished session's tape can stop before the closing print, so
@@ -1433,7 +1433,7 @@ class TapeSource:
         path = self.capture_for(day)
         if path is None:
             raise UpstreamError(UpstreamError.EMPTY_ACK,
-                                f"no broker tape is banked for {day.isoformat()}")
+                                f"No broker tape is banked for {day.isoformat()}.")
         with self._cache_lock:
             return self._latest_book_locked(day, path)
 

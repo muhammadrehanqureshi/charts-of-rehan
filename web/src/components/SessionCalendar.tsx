@@ -263,9 +263,9 @@ export function SessionCalendar(props: SessionCalendarProps) {
                     : `${key}, ${row.archived ? "stored session"
                       : row.eod ? "daily history" : "session"}`}
                   title={row === undefined
-                    ? "No session stored for this day"
-                    : row.eod ? `${row.day} · daily history`
-                      : `${row.day}${row.current ? " · today" : ""}`}
+                    ? "No session stored for this day."
+                    : row.eod ? `${row.day} · Daily history`
+                      : `${row.day}${row.current ? " · Today" : ""}`}
                   onClick={() => {
                     onDay(key);
                     setOpen(false);
@@ -290,7 +290,7 @@ export function SessionCalendar(props: SessionCalendarProps) {
             </button>
             <span className="cal__count">
               {sessions.length === 0
-                ? "No sessions reported"
+                ? "No sessions reported."
                 : `${sessions.length.toLocaleString("en-US")} stored`}
             </span>
           </div>

@@ -1014,11 +1014,11 @@ export function ChartCanvas(props: ChartCanvasProps) {
         return;
       }
       const text = firstIntraday === undefined
-        ? `Daily Candles From ${karachiDayYear.format(new Date(first))}` +
-          " · One Candle Per Day"
-        : `Daily Candles From ${karachiDayYear.format(new Date(first))}` +
-          " · One Candle Per Day Until " +
-          karachiDayYear.format(new Date(firstIntraday));
+        ? `Daily candles from ${karachiDayYear.format(new Date(first))}` +
+          ". One candle per day."
+        : `Daily candles from ${karachiDayYear.format(new Date(first))}` +
+          ". One candle per day until " +
+          karachiDayYear.format(new Date(firstIntraday)) + ".";
       setEdgeNote((current) => (current === text ? current : text));
     };
     const rangeSub = () => {
@@ -1882,7 +1882,7 @@ export function ChartCanvas(props: ChartCanvasProps) {
         onPointerCancel={onOverlayUp}
         aria-hidden={drawingActive ? "false" : "true"}
         aria-label={drawingActive
-          ? "Drawing surface: click or drag to place the selected tool"
+          ? "Drawing surface: click or drag to place the selected tool."
           : "Drawings"}
       />
     </div>

@@ -317,10 +317,10 @@ export function Screener(props: ScreenerProps) {
 
       <footer className="screener__foot">
         {day.length > 0
-          ? `Facts are the stored session ${day}`
-          : "Facts are this live session"}{" "}
-        · change is measured against the session's own open · click a row to
-        chart it
+          ? `Facts are the stored session ${day}.`
+          : "Facts are this live session."}{" "}
+        Change is measured against the session's own open. Click a row to
+        chart it.
       </footer>
     </section>
   );

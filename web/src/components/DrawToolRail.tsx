@@ -160,16 +160,16 @@ const TOOLS: readonly {
   readonly label: string;
 }[] = [
   { tool: "cursor",
-    label: "Cursor (click a drawing to move or delete it)" },
-  { tool: "trend", label: "Trend line (drag between two points)" },
-  { tool: "ob", label: "Order block (drag a box over the zone)" },
-  { tool: "fib", label: "Fib retracement (drag from swing to swing)" },
+    label: "Cursor (click a drawing to move or delete it)." },
+  { tool: "trend", label: "Trend line (drag between two points)." },
+  { tool: "ob", label: "Order block (drag a box over the zone)." },
+  { tool: "fib", label: "Fib retracement (drag from swing to swing)." },
   { tool: "profile",
-    label: "Fixed range volume profile (drag over a range)" },
-  { tool: "flatTop", label: "Flat top (drag along a ceiling)" },
-  { tool: "flatBottom", label: "Flat bottom (drag along a floor)" },
-  { tool: "hline", label: "Horizontal line (click a level)" },
-  { tool: "hray", label: "Horizontal ray (click, extends right)" },
+    label: "Fixed range volume profile (drag over a range)." },
+  { tool: "flatTop", label: "Flat top (drag along a ceiling)." },
+  { tool: "flatBottom", label: "Flat bottom (drag along a floor)." },
+  { tool: "hline", label: "Horizontal line (click a level)." },
+  { tool: "hray", label: "Horizontal ray (click, extends right)." },
 ];
 
 export function DrawToolRail(props: DrawToolRailProps) {
@@ -226,14 +226,14 @@ export function DrawToolRail(props: DrawToolRailProps) {
       {button(
         false,
         "measure",
-        "Measure (drag, read, release - never kept)",
+        "Measure (drag, read, release - never kept).",
         () => pick("measure"),
       )}
       {button(
         false,
         "save",
-        saved ? "Saved - the drawings on this chart are kept"
-          : "Save drawings on this chart",
+        saved ? "Saved - the drawings on this chart are kept."
+          : "Save drawings on this chart.",
         () => {
           onSave?.();
           setSaved(true);
@@ -244,7 +244,7 @@ export function DrawToolRail(props: DrawToolRailProps) {
       {button(
         hidden,
         "eye",
-        hidden ? "Show all drawings" : "Hide all drawings",
+        hidden ? "Show all drawings." : "Hide all drawings.",
         onHideToggle,
         "m",
       )}
@@ -252,8 +252,8 @@ export function DrawToolRail(props: DrawToolRailProps) {
         false,
         "trash",
         count === 0
-          ? "No drawings to clear"
-          : `Clear all drawings (${count})`,
+          ? "No drawings to clear."
+          : `Clear all drawings (${count}).`,
         onClear,
         "m",
       )}

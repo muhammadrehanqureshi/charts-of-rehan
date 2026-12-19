@@ -139,7 +139,7 @@ export function ChartSettingsDialog(props: ChartSettingsProps) {
       <footer className="settings-dialog__foot">
         <button type="button" onClick={onReset}>Reset defaults</button>
         <span className="settings-dialog__note">
-          Saved per browser · the tape stays untouched
+          Saved per browser. The tape stays untouched.
         </span>
       </footer>
     </Dialog>

@@ -8,6 +8,12 @@ versioned separately and only moves when a client can observe a difference.
 
 **Changed**
 
+- The watchlist's `SCRIP` header now aligns with the ticker text in its rows,
+  and the remove cross is centered in its circular hover target. Notes, empty
+  states, tooltips and server messages shown in the UI now use sentence case,
+  start every sentence with a capital letter and end every sentence with a full
+  stop; the watchlist note also says "Daily rows only." and "Buy, sell and
+  unclear volume need the session's tape."
 - The tracked `src/data/universe_kmiall.json` now carries the exchange's current
   297 KMIALLSHR members, matching the weekly portal refresh: the 26 departed
   names are gone and the 10 new members are subscribed.
