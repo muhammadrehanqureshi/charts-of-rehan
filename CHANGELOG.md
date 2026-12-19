@@ -8,6 +8,10 @@ versioned separately and only moves when a client can observe a difference.
 
 **Changed**
 
+- The KSE100 daily chart now scales its long proxy history from the last
+  proxy day before the exchange's official chain instead of the first day.
+  Before, the old days printed millions beside the official 169,258.94 close;
+  now the proxy meets the official chain at the splice without that jump.
 - Daily prices now become the site's closing prices as soon as each session's
   post-market window closes (15:49 Monday-Thursday, 16:49 Friday), not at
   midnight. A same-day session counts as finished only after that window, so
