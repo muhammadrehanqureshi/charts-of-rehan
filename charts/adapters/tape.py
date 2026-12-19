@@ -452,8 +452,9 @@ class TapeSource:
                  venue_fill: bool = False) -> None:
         self._clock = clock
         #: Off by default, like the cache: a test or an embedder must never
-        #: discover a request to the venue's chart datafeed that it did not
-        #: ask for. The long-running service turns it on.
+        #: discover a request to the exchange's print series or the venue's
+        #: chart datafeed that it did not ask for. The long-running service
+        #: turns it on.
         self._venue_fill_enabled = bool(venue_fill)
         self._universe_path = Path(universe_path) if universe_path else None
         self._capture_dirs = tuple(Path(item) for item in
@@ -2055,7 +2056,7 @@ class TapeSource:
                     not fetch
                     or now - cached[0] < self.EXCHANGE_REFRESH_SECONDS):
                 return list(cached[1])
-        if not fetch:
+        if not fetch or not self._venue_fill_enabled:
             return []
         try:
             bars = psx_intraday.bars_for(symbol, session)

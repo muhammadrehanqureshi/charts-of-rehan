@@ -8,9 +8,14 @@ see. Both rules are pure functions here, so they are checked without a feed.
 
 from __future__ import annotations
 
+import json
+import shutil
+import tempfile
 import unittest
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
+from pathlib import Path
 from types import SimpleNamespace
+from unittest import mock
 
 from charts.adapters.tape import TapeSource, merge_venue_minutes
 from charts.contract import Bar
@@ -18,6 +23,8 @@ from charts.ratelimit import UpstreamError
 from src.data.sessions import KARACHI
 
 DAY = date(2026, 12, 11)
+FORMING_DAY = date(2026, 10, 12)
+FORMING_MOMENT = datetime(2026, 10, 12, 11, 0, tzinfo=KARACHI)
 
 
 def bar(minute: int, o: float, h: float, l: float, c: float,  # noqa: E741
@@ -72,6 +79,69 @@ class MergeVenueMinutesTest(unittest.TestCase):
         self.assertEqual([row.t[11:16] for row in merged],
                          ["11:43", "11:44", "11:45", "11:46"])
         self.assertEqual(added, 3)
+
+
+class ExchangeFillGateTest(unittest.TestCase):
+    """A source that was not asked to serve live charts stays offline."""
+
+    def setUp(self) -> None:
+        self.tmp = Path(tempfile.mkdtemp(prefix="charts-venue-gate-"))
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        self.capture = self.tmp / "capture_20261012.ndjson"
+        self.universe = self.tmp / "universe.json"
+        self.universe.write_text(json.dumps(["OGDC"]), encoding="utf-8")
+        opened = datetime(2026, 10, 12, 9, 33, tzinfo=KARACHI)
+        rows = []
+        for index in range(4):
+            moment = opened + timedelta(minutes=index)
+            rows.append({
+                "kind": "MKT-FEED*x",
+                "ts": moment.isoformat(),
+                "ticks": [{
+                    "scrip": "OGDC:REG",
+                    "last": str(200.0 + index),
+                    "volume": str(1000 * (index + 1)),
+                    "tick_time": moment.strftime("%H:%M:%S"),
+                }],
+            })
+        self.capture.write_text(
+            "\n".join(json.dumps(row) for row in rows) + "\n",
+            encoding="utf-8")
+
+    def source(self, *, venue_fill: bool) -> TapeSource:
+        return TapeSource(
+            clock=lambda: FORMING_MOMENT,
+            universe_path=self.universe,
+            capture_dirs=(self.tmp,),
+            archive_dir=self.tmp / "archive",
+            eod_dir=self.tmp / "eod",
+            indices_dir=self.tmp / "indices",
+            venue_fill=venue_fill,
+        )
+
+    def read(self, source: TapeSource) -> list[Bar]:
+        with mock.patch("charts.adapters.tape.tape_bars.capture_path",
+                        return_value=self.capture):
+            return source.history("OGDC", "1m", limit=0,
+                                  day=FORMING_DAY)
+
+    def test_a_default_source_never_requests_the_exchange_print_series(self):
+        with mock.patch("charts.psx_intraday.bars_for",
+                        side_effect=AssertionError(
+                            "a default source touched the network")) as fetched:
+            bars = self.read(self.source(venue_fill=False))
+        fetched.assert_not_called()
+        self.assertEqual(len(bars), 4)
+
+    def test_a_serving_source_still_asks_the_exchange_for_missing_minutes(self):
+        with mock.patch("charts.scstrade.fetch_minutes",
+                        return_value=[]) as venue_fetched, \
+             mock.patch("charts.psx_intraday.bars_for",
+                        return_value=[]) as exchange_fetched:
+            bars = self.read(self.source(venue_fill=True))
+        venue_fetched.assert_called_once()
+        exchange_fetched.assert_called_once()
+        self.assertEqual(len(bars), 4)
 
 
 class VenueExtremesTest(unittest.TestCase):

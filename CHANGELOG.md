@@ -8,6 +8,11 @@ versioned separately and only moves when a client can observe a difference.
 
 **Changed**
 
+- A default `TapeSource` no longer calls the exchange's print series. The
+  `venue_fill` switch guarded the broker minute grid but not the print fill,
+  so tests and one-shot commands made live HTTPS requests and could block for
+  seconds. The running service still turns the fill on, and the HTTP test now
+  stays offline instead of timing out in CI.
 - The `data-backup/` snapshots now include the final 2026-12-18 session,
   with the exchange's closing prices and archive rows, so a restore starts
   from Friday's close.
