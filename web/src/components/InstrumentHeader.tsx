@@ -72,7 +72,7 @@ export function InstrumentHeader(props: InstrumentHeaderProps) {
             : formatPrice(close)}
         </span>
         {change === null ? (
-          <span className="iq__chg iq__chg--flat">No change base</span>
+          <span className="iq__chg iq__chg--flat">No change base.</span>
         ) : (
           <span className={`iq__chg ${tone}`}>
             {sign}{shown(Math.abs(change.change))}

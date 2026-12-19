@@ -294,9 +294,9 @@ class ChartHandler(BaseHTTPRequestHandler):
                 "events": [],
                 "events_total": 0,
                 "days": [],
-                "notes": [f"this source ({self.state.source.name}) serves "
+                "notes": [f"This source ({self.state.source.name}) serves "
                           f"bars without a print tape, so no order ledger "
-                          f"exists to show"],
+                          f"exists to show."],
             })
             return
         try:
@@ -327,9 +327,9 @@ class ChartHandler(BaseHTTPRequestHandler):
                 "day": day or None,
                 "timezone": str(sessions.law.KARACHI),
                 "symbols": [],
-                "notes": [f"this source ({self.state.source.name}) serves "
+                "notes": [f"This source ({self.state.source.name}) serves "
                           f"bars without a print tape, so it has no "
-                          f"buy/sell split to report"],
+                          f"buy/sell split to report."],
             })
             return
         # The watchlist's unnamed question is about the live day, not the
@@ -351,8 +351,8 @@ class ChartHandler(BaseHTTPRequestHandler):
         notes: list[str] = []
         if not rows:
             notes.append(
-                "no order prints are banked for this session, so no "
-                "buy/sell split exists to report")
+                "No order prints are banked for this session, so no "
+                "buy/sell split exists to report.")
         self._send_json({
             "ok": True,
             "day": session_day,
@@ -380,9 +380,9 @@ class ChartHandler(BaseHTTPRequestHandler):
                 "ok": True, "symbol": symbol, "day": day or None,
                 "timezone": str(sessions.law.KARACHI),
                 "minutes": [],
-                "note": f"this source ({self.state.source.name}) serves "
+                "note": f"This source ({self.state.source.name}) serves "
                         f"bars without a print tape, so it has no buy/sell "
-                        f"split to report",
+                        f"split to report.",
             })
             return
         try:
@@ -414,9 +414,9 @@ class ChartHandler(BaseHTTPRequestHandler):
                 "ok": True, "symbol": symbol, "day": day or None,
                 "bid": None, "bid_size": None, "ask": None,
                 "ask_size": None, "last": None, "at": None,
-                "note": f"this source ({self.state.source.name}) serves bars "
+                "note": f"This source ({self.state.source.name}) serves bars "
                         f"without the venue's book fields, so there is no "
-                        f"order book to show",
+                        f"order book to show.",
             })
             return
         report = book_for(symbol, day or None)

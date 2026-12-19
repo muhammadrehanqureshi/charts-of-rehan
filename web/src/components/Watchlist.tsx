@@ -181,7 +181,7 @@ function SideColumn(props: {
         <span>Vol</span>
       </div>
       {events.length === 0 ? (
-        <p className="sides__empty">No prints yet</p>
+        <p className="sides__empty">No prints yet.</p>
       ) : (
         <ol className="sides__list">
           {events.map((event, at) => (
@@ -433,13 +433,13 @@ export function Watchlist(props: WatchlistProps) {
         </div>
 
         <p className="watchlist__note">
-          {traded} of {scrips.length} scrips traded ·{" "}
+          {traded} of {scrips.length} scrips traded.{" "}
           {live
             ? (flow === undefined || flow.size === 0
-              ? `Day ${factsDay || "not banked"} · daily rows only · buy, sell and unclear need the session tape`
-              : `Live day ${day || "(waiting for today's tape)"} · buy, sell and unclear from the venue's counters`)
-            : `Stored session ${storedDay ?? day}`}{" "}
-          · change against previous close
+              ? `Day ${factsDay || "not banked"}. Daily rows only. Buy, sell and unclear volume need the session's tape.`
+              : `Live day ${day || "(waiting for today's tape)"}. Buy, sell and unclear volume come from the venue's counters.`)
+            : `Stored session ${storedDay ?? day}.`}{" "}
+          Change against previous close.
         </p>
       </section>
 
@@ -447,8 +447,8 @@ export function Watchlist(props: WatchlistProps) {
         {detail === undefined ? (
           <p className="detail__quiet">
             {symbol.length === 0
-              ? "No scrip chosen"
-              : `${symbol} has no row in this session's catalogue`}
+              ? "No scrip chosen."
+              : `${symbol} has no row in this session's catalogue.`}
           </p>
         ) : (
           <>
@@ -457,7 +457,7 @@ export function Watchlist(props: WatchlistProps) {
             </div>
             <p className="detail__price">
               {detail.close === null
-                ? <span className="detail__absent">No price this session</span>
+                ? <span className="detail__absent">No price this session.</span>
                 : formatPrice(detail.close)}
               {detailChange !== null && detail.close !== null ? (
                 <span className={detailChange.change < 0
@@ -630,8 +630,8 @@ export function Watchlist(props: WatchlistProps) {
                     {book.note.length > 0
                       ? book.note
                       : book.at === null
-                        ? "The tape has not observed this book yet"
-                        : `The broker's own quote, as observed ${formatClock(book.at)}`}
+                        ? "The tape has not observed this book yet."
+                        : `The broker's own quote, as observed ${formatClock(book.at)}.`}
                   </p>
                 </section>
               )
@@ -643,7 +643,7 @@ export function Watchlist(props: WatchlistProps) {
                   <div className="sides__head">
                     <h4 className="tape__title">Recent transactions</h4>
                     <span className="sides__count">
-                      {tape.totals?.prints ?? tape.events_total} prints · newest first
+                      {tape.totals?.prints ?? tape.events_total} prints · Newest first
                     </span>
                   </div>
                   <div className="sides__grid">

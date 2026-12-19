@@ -7576,3 +7576,24 @@ body,
 .tv-price-tip[hidden] {
   display: none;
 }
+
+/* ============================================== 2028 · Watchlist alignment
+ * Keep the SCRIP header aligned with the ticker text in its rows, and
+ * center the remove cross both ways inside its circular hover target.
+ */
+
+.watchlist__table thead th:nth-child(1) {
+  padding-left: 7px;
+}
+
+.wrow__remove {
+  top: 50%;
+  right: 4px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  transform: translateY(-50%);
+  line-height: 1;
+}

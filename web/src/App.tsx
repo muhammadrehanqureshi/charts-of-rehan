@@ -692,13 +692,13 @@ export function App() {
     if (session !== null && session.note.length > 0) {
       return session.note;
     }
-    return `No Bar Exists For ${symbol} In This Session Yet. That Is An Absence ` +
-      `Of Data, Not A Price Of Zero.`;
+    return `No bar exists for ${symbol} in this session yet. That is an absence ` +
+      `of data, not a price of zero.`;
   }, [feed.meta.payload, session, symbol]);
 
   const sessionLabel = session === null || session.day.length === 0
     ? "No session reported."
-    : `${session.day}${session.archived ? ", Stored Session" : ""}.`;
+    : `${session.day}${session.archived ? ", Stored session" : ""}.`;
 
   return (
     <div className="app app--with-watchlist">

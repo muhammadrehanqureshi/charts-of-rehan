@@ -415,8 +415,8 @@ def _daily_only_payload(source: BarSource, symbol: str, resolution: str, *,
     day = date.fromisoformat(last)
     source_info = (info(symbol, day=day) if callable(info)
                    else source.capabilities().source)
-    note = ("no intraday session is stored for this chart, so it carries the "
-            "daily store's rows as daily-grain context")
+    note = ("No intraday session is stored for this chart, so it carries the "
+            "daily store's rows as daily-grain context.")
     return ChartPayload(
         symbol=symbol, resolution=resolution, source=source_info,
         market=context, as_of=context.as_of, bars=bars, gaps=[],
@@ -463,8 +463,8 @@ def _empty_capture_payload(source: BarSource, symbol: str, resolution: str,
         session=ChartSession(day=day, current=False, archived=False,
                              source="", capture=None, built_at="",
                              volume_available=False,
-                             note="no captured session is stored for this "
-                                  "rung"))
+                             note="No captured session is stored for this "
+                                  "rung."))
 
 
 def _with_deep_history(payload: ChartPayload, source: BarSource, symbol: str,
@@ -809,16 +809,16 @@ def _session_payload(source: BarSource, symbol: str, resolution: str, *,
     # read from the file the recorder is still writing).
     file_name = (capture or {}).get("name", "") or _live_source_name(source)
     if archived:
-        note = (f"this is the archived {day} session, so nothing in it is a "
-                f"live price")
+        note = (f"This is the archived {day} session, so nothing in it is a "
+                f"live price.")
     elif current:
-        note = (f"this is today's {day} session read from its recording file"
+        note = (f"This is today's {day} session read from its recording file"
                 + (f" ({file_name})" if file_name else "")
-                + ", so the newest candle may still be forming")
+                + ", so the newest candle may still be forming.")
     else:
-        note = (f"this is the finished {day} session, read from its recording "
+        note = (f"This is the finished {day} session, read from its recording "
                 f"file" + (f" ({file_name})" if file_name else "")
-                + ", so nothing in it is a live price")
+                + ", so nothing in it is a live price.")
     return ChartPayload(
         symbol=symbol, resolution=resolution, source=source_info,
         market=context, as_of=context.as_of, bars=bars, gaps=gaps, notes=notes,
@@ -985,11 +985,11 @@ def _live_multi_payload(store: BarStore, source: BarSource, symbol: str,
     volume_available = any(bar.v > 0 for bar in bars)
     note = ""
     if fallback_day:
-        note = (f"fallback to the newest stored session ({fallback_day}) "
-                f"because {today.isoformat()} holds no bar for {symbol}")
+        note = (f"Fallback to the newest stored session ({fallback_day}) "
+                f"because {today.isoformat()} holds no bar for {symbol}.")
     elif archived:
-        note = (f"this is the archived {session_day} session, so nothing "
-                f"in it is a live price")
+        note = (f"This is the archived {session_day} session, so nothing "
+                f"in it is a live price.")
     return ChartPayload(
         symbol=symbol, resolution=spec.id, source=source_info,
         market=context, as_of=context.as_of, bars=bars, gaps=gaps,
@@ -1100,8 +1100,8 @@ def _build_payload(store: BarStore, source: BarSource, symbol: str,
                 source=payload.session.source, capture=payload.session.capture,
                 built_at=payload.session.built_at,
                 volume_available=payload.session.volume_available,
-                note=f"fallback to the newest stored session ({fallback}) "
-                     f"because {today.isoformat()} holds no bar for {symbol}")
+                note=f"Fallback to the newest stored session ({fallback}) "
+                     f"because {today.isoformat()} holds no bar for {symbol}.")
             return payload
 
     expected = sessions.expected_minutes(moment)
