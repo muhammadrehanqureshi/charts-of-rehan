@@ -1396,13 +1396,23 @@ class TapeSource:
                     "note": f"{wanted}'s book has not been observed in this "
                             f"session's tape yet; a thin scrip may sit "
                             f"without a resting quote"}
+        last = observed["last"]
+        if session != self.today():
+            # A finished session's tape can stop before the closing print, so
+            # the exchange's own daily close is the final price to show.
+            try:
+                official = self._eod.bar(session, wanted)
+            except (OSError, ValueError):
+                official = None
+            if official is not None:
+                last = official.c
         sized = {"bid": observed["bid"], "bid_size": observed["bid_size"],
                  "ask": observed["ask"], "ask_size": observed["ask_size"],
-                 "last": observed["last"], "at": observed["at"],
+                 "last": last, "at": observed["at"],
                  "symbol": wanted, "day": session.isoformat(),
                  "note": ("" if session == now_karachi().date()
-                          else "a stored session's book is its final "
-                               "observation; it does not move")}
+                          else "A stored session's book is its final "
+                               "observation; it does not move.")}
         if isinstance(sized["bid_size"], float):
             sized["bid_size"] = int(sized["bid_size"])
         if isinstance(sized["ask_size"], float):

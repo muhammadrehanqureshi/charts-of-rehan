@@ -247,9 +247,17 @@ button:disabled {
   font-variant-numeric: tabular-nums;
 }
 
-.toolbar__symbol-caret {
-  color: var(--muted);
-  font-size: 10px;
+.toolbar__caret {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: #93a0b7;
+}
+
+.toolbar__caret .cal__caret-glyph {
+  display: block;
+  width: 11px;
+  height: 11px;
 }
 
 .toolbar__chip {
@@ -3698,9 +3706,8 @@ body {
   letter-spacing: 0.035em;
 }
 
-.toolbar__symbol-caret {
-  color: var(--t-4);
-  font-size: 9px;
+.toolbar__caret {
+  color: #93a0b7;
 }
 
 .toolbar__cell--grow {
@@ -7012,6 +7019,14 @@ body,
 .tape,
 .detail__stats {
   border-color: #1a1a1a;
+}
+
+/* The session figures card sits just above the order book, and its bottom
+ * border read as a stray rule above the order book tile. That line is gone. */
+.detail__stats:has(+ .detail__bookwrap) {
+  border-bottom: 0;
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
 }
 
 .detail__stats--flow {

@@ -103,6 +103,13 @@ versioned separately and only moves when a client can observe a difference.
 
 **Fixed**
 
+- The order book now shows a finished session's own close as its last price:
+  when the broker tape stops before the closing print, the exchange's daily
+  close supplies it, so PRL reads 78.97 after the 18 Dec close instead of the
+  tape's last 79.40 observation. Its note is capitalized and ends with a full
+  stop, and the stray rule above the order book tile is gone.
+- The scrip and Indicators dropdowns now use the same clear caret as the
+  session calendar instead of a tiny character.
 - The decade store's refresh works again. The historical-day fetch posts a
   form, but the shared HTTP session only implemented `get()`, so every
   15-minute EOD pass raised `AttributeError: 'Session' object has no
