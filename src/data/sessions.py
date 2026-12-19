@@ -431,6 +431,42 @@ def post_market_window(d: date) -> tuple[tuple[int, int], tuple[int, int]] | Non
     return (POST_MARKET_OPEN, POST_MARKET_CLOSE)
 
 
+def post_market_bounds(d: date) -> tuple[datetime, datetime] | None:
+    """The post-market window as Karachi instants, or None when closed."""
+    window = post_market_window(d)
+    if window is None:
+        return None
+    return _at(d, window[0]), _at(d, window[1])
+
+
+def session_finished(moment: datetime | None = None) -> bool:
+    """True when today's trading session, including post-market, has ended.
+
+    The regular bands stop at 15:30 (16:30 on Friday), but the exchange's
+    post-market window runs to 15:49 (16:49 on Friday). The final daily row
+    is the one published after that window, so a day is not finished at its
+    regular close. A weekend or PSX holiday has no session to wait for and
+    counts as finished.
+    """
+    k = as_karachi(moment)
+    bounds = post_market_bounds(k.date())
+    if bounds is None:
+        return True
+    return k >= bounds[1]
+
+
+def last_finished_trading_day(moment: datetime | None = None) -> date | None:
+    """The newest trading day whose post-market window has closed."""
+    k = as_karachi(moment)
+    today = k.date()
+    day = today if session_finished(k) else today - timedelta(days=1)
+    for _ in range(15):
+        if is_trading_day(day):
+            return day
+        day -= timedelta(days=1)
+    return None
+
+
 def scan_windows(d: date) -> tuple[Band, ...]:
     """The owner's hardcoded scan windows for one Karachi date.
 

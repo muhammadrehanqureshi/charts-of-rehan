@@ -37,7 +37,7 @@ import os
 import sys
 import threading
 import time as _time
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from pathlib import Path
 
 from charts import __version__, sessions
@@ -338,6 +338,40 @@ def _roll_eod_window(source: TapeSource, logger: logging.Logger) -> str:
     from charts.eod import backfill as eod_backfill, weekday_range
     from charts.universe import refresh_members
 
+    store = source.eod
+    now = sessions.law.now_karachi()
+    today = sessions.law.as_karachi(now).date()
+    window_start = decade_start(today)
+    removed = store.prune(window_start)
+
+    # The exchange's daily row is final only after the post-market window
+    # closes (15:49 Mon-Thu, 16:49 Fri). The store writes a day once, so a
+    # fetch during the regular close or post-market would freeze a partial
+    # price for the whole day. The newest finished session is fetched first,
+    # before membership refresh, index banking, sweep or older catch-up rows:
+    # the closing price is the priority and the website shows it as soon as
+    # the exchange publishes it.
+    phase = sessions.law.market_phase(now)
+    session_running = phase in (sessions.law.MarketPhase.OPEN,
+                                sessions.law.MarketPhase.WARMUP,
+                                sessions.law.MarketPhase.BREAK)
+    finished_day = sessions.law.last_finished_trading_day(now)
+    gather_through = today if sessions.law.session_finished(now) \
+        else today - timedelta(days=1)
+    start = today - timedelta(days=EOD_CATCHUP_DAYS)
+    fetch_from = max(start, window_start)
+    missing = [day for day in weekday_range(fetch_from, gather_through)
+               if not store.read(day)]
+    priority = None
+    if (finished_day is not None and fetch_from <= finished_day <= gather_through
+            and not store.read(finished_day)):
+        priority = finished_day
+        eod_backfill(store, first=priority, last=priority,
+                     progress=logger.info)
+    banked = 1 if priority is not None and store.read(priority) else 0
+    if priority is not None:
+        missing = [day for day in missing if day != priority]
+
     # The catalogue's stock list is the exchange's KMIALLSHR membership. It
     # changes on a rebalance, not per request, so the weekly cache is
     # refreshed from this pass and a failed fetch keeps the old list.
@@ -346,11 +380,6 @@ def _roll_eod_window(source: TapeSource, logger: logging.Logger) -> str:
     except Exception as exc:  # noqa: BLE001 - cached membership is the fallback
         logger.warning("universe: %s: %s", type(exc).__name__, exc)
 
-    store = source.eod
-    now = sessions.law.now_karachi()
-    today = sessions.law.as_karachi(now).date()
-    window_start = decade_start(today)
-    removed = store.prune(window_start)
     # The exchange's index minutes are a separate durable series: bank every
     # finished session, and prune its oldest days on the same anniversary as
     # the scrip store. A failure here is logged, never fatal to the pass.
@@ -361,33 +390,21 @@ def _roll_eod_window(source: TapeSource, logger: logging.Logger) -> str:
         banked_indices = source.bank_index_days(since=window_start)
     except Exception as exc:  # noqa: BLE001 - logged, never fatal
         logger.warning("index store: %s: %s", type(exc).__name__, exc)
-    # Today's own rows are banked only once its session is over: a half-day
-    # table would be stored as the day's whole truth, and the store is
-    # written once and never edited. A pre-open, post-close or fully closed
-    # clock holds no half-day table to lie about.
-    phase = sessions.law.market_phase(now)
-    session_running = phase in (sessions.law.MarketPhase.OPEN,
-                                sessions.law.MarketPhase.WARMUP,
-                                sessions.law.MarketPhase.BREAK)
+
     # The portal keeps the current session's intraday prints only, so after
     # the close is the last moment a whole day can be banked with its opening
     # auction and every minute the recorder missed. One sweep per session, in
     # its own thread: the maintenance cadence must never wait on hundreds of
     # paced reads.
-    if not session_running and phase in (sessions.law.MarketPhase.POST_CLOSE,
-                                         sessions.law.MarketPhase.CLOSED):
-        _sweep_session_prints(source, today, logger)
-        _repair_session(source, today, logger)
-    gather_through = today if not session_running \
-        else today - timedelta(days=1)
-    start = today - timedelta(days=EOD_CATCHUP_DAYS)
-    fetch_from = max(start, window_start)
-    missing = [day for day in weekday_range(fetch_from, gather_through)
-               if not store.read(day)]
-    banked = (""
-              if not missing
-              else eod_backfill(store, first=missing[0], last=missing[-1],
-                                progress=logger.info)["stored"])
+    if not session_running and finished_day is not None:
+        _sweep_session_prints(source, finished_day, logger)
+        _repair_session(source, finished_day, logger)
+
+    # Older gaps are caught up last; the newest finished day is never left
+    # waiting behind them.
+    if missing:
+        banked += eod_backfill(store, first=missing[0], last=missing[-1],
+                               progress=logger.info)["stored"]
     if removed or banked or removed_indices or banked_indices:
         sentence = (f"eod window: pruned {len(removed)} day(s) behind "
                     f"{window_start.isoformat()}, banked {banked} day(s), "
@@ -501,6 +518,24 @@ def _repair_session(source, today, logger) -> None:
     threading.Thread(target=run, daemon=True, name="session-repair").start()
 
 
+def _eod_next_wait(now: datetime) -> float:
+    """Seconds until the next pass, waking at post-market close.
+
+    The regular cadence is 15 minutes. When the day's post-market window
+    closes inside that wait, wake two seconds after it so the final closing
+    prices are banked at once instead of up to 15 minutes late. Never faster
+    than one second, and never longer than the normal cadence.
+    """
+    delay = EOD_MAINTENANCE_SECONDS
+    bounds = sessions.law.post_market_bounds(now.date())
+    if bounds is not None:
+        closes = bounds[1]
+        remaining = (closes - now).total_seconds()
+        if 0 < remaining < delay:
+            delay = remaining + 2.0
+    return max(1.0, min(delay, EOD_MAINTENANCE_SECONDS))
+
+
 def _start_eod_maintenance(source) -> None:
     """The background thread that keeps the decade store inside its window.
 
@@ -514,12 +549,15 @@ def _start_eod_maintenance(source) -> None:
 
     def loop():
         while True:
+            started = sessions.law.now_karachi()
             try:
-                sentence = _roll_eod_window(source, LOGGER)
+                _roll_eod_window(source, LOGGER)
             except Exception as exc:  # noqa: BLE001 - logged, never fatal
                 LOGGER.warning("eod maintenance: %s: %s",
                                type(exc).__name__, exc)
-            _time.sleep(EOD_MAINTENANCE_SECONDS)
+            elapsed = max(0.0, (sessions.law.now_karachi()
+                                - started).total_seconds())
+            _time.sleep(max(1.0, _eod_next_wait(started) - elapsed))
 
     thread = threading.Thread(target=loop, daemon=True, name="eod-window")
     thread.start()

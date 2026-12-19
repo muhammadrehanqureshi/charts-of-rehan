@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import gzip
 import json
+import logging
 import shutil
 import sys
 import tempfile
@@ -15,12 +16,14 @@ from unittest import mock
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
+from charts import app as charts_app  # noqa: E402
 from charts.adapters.tape import TapeSource  # noqa: E402
 from charts.eod import (  # noqa: E402
     EodStore, backfill, eod_bar, fetch_day, import_csv,
     parse_history_table, weekday_range,
 )
 from charts.ratelimit import UpstreamError  # noqa: E402
+from src.data import sessions as session_law  # noqa: E402
 
 KARACHI = timezone(timedelta(hours=5), name="Asia/Karachi")
 MONDAY = date(2026, 10, 12)
@@ -391,6 +394,120 @@ class TapeFallback(unittest.TestCase):
         self.assertEqual(len(bars), 2)
         sessions = [bar.t[:10] for bar in bars]
         self.assertEqual(sessions, ["2026-10-12", "2026-10-13"])
+
+
+class PostMarketPriorityTest(unittest.TestCase):
+    """Closing prices become final at the end of post-market, not midnight."""
+
+    def setUp(self) -> None:
+        self.tmp = Path(tempfile.mkdtemp(prefix="charts-post-market-"))
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+
+    def test_a_session_is_finished_at_its_post_market_close(self) -> None:
+        self.assertFalse(session_law.session_finished(
+            datetime(2026, 10, 12, 15, 30, tzinfo=KARACHI)))
+        self.assertFalse(session_law.session_finished(
+            datetime(2026, 10, 12, 15, 48, 59, tzinfo=KARACHI)))
+        self.assertTrue(session_law.session_finished(
+            datetime(2026, 10, 12, 15, 49, tzinfo=KARACHI)))
+        self.assertFalse(session_law.session_finished(
+            datetime(2026, 10, 16, 16, 30, tzinfo=KARACHI)))
+        self.assertTrue(session_law.session_finished(
+            datetime(2026, 10, 16, 16, 49, tzinfo=KARACHI)))
+        self.assertTrue(session_law.session_finished(
+            datetime(2026, 10, 17, 9, 0, tzinfo=KARACHI)))
+        self.assertEqual(
+            session_law.last_finished_trading_day(
+                datetime(2026, 10, 12, 15, 40, tzinfo=KARACHI)),
+            date(2026, 10, 9))
+        self.assertEqual(
+            session_law.last_finished_trading_day(
+                datetime(2026, 10, 12, 15, 50, tzinfo=KARACHI)),
+            MONDAY)
+
+    def test_the_wait_wakes_at_post_market_close(self) -> None:
+        wait = charts_app._eod_next_wait(
+            datetime(2026, 10, 12, 15, 47, tzinfo=KARACHI))
+        self.assertAlmostEqual(wait, 122.0, delta=1.0)
+        self.assertEqual(
+            charts_app._eod_next_wait(
+                datetime(2026, 10, 12, 15, 49, 5, tzinfo=KARACHI)),
+            charts_app.EOD_MAINTENANCE_SECONDS)
+
+    def test_same_day_facts_use_the_official_close_after_post_market(self):
+        universe = self.tmp / "universe.json"
+        universe.write_text(json.dumps(["OGDC"]), encoding="utf-8")
+        capture = self.tmp / "capture_20261012.ndjson"
+        frame = {"kind": "MKT-FEED*x",
+                 "ts": "2026-10-12T09:33:05+05:00",
+                 "ticks": [{"scrip": "OGDC:REG", "last": "105.0",
+                            "volume": "1000", "tick_time": "09:33:05",
+                            "high": "106.0", "low": "104.0"}]}
+        capture.write_text(json.dumps(frame) + "\n", encoding="utf-8")
+        store = EodStore(self.tmp / "eod")
+        store.save(MONDAY, parse_history_table(her_table(OGDC_ROW)))
+
+        def facts_at(moment: datetime) -> dict:
+            with mock.patch("charts.adapters.tape.tape_bars.capture_path",
+                            return_value=capture):
+                source = TapeSource(
+                    clock=lambda: moment, universe_path=universe,
+                    capture_dirs=(self.tmp,),
+                    archive_dir=self.tmp / "archive",
+                    eod_dir=self.tmp / "eod")
+                rows = source.catalog(facts=True)
+            return next(row for row in rows if row["symbol"] == "OGDC")
+
+        forming = facts_at(datetime(2026, 10, 12, 15, 35,
+                                    tzinfo=KARACHI))
+        self.assertAlmostEqual(forming["close"], 105.0)
+        finished = facts_at(datetime(2026, 10, 12, 17, 30,
+                                     tzinfo=KARACHI))
+        self.assertAlmostEqual(finished["close"], 214.0)
+
+    def test_maintenance_fetches_the_finished_day_before_other_work(self):
+        order: list = []
+        store = EodStore(self.tmp / "eod")
+
+        class Source:
+            eod = store
+
+            def prune_index_days(self, since):
+                order.append("index-prune")
+                return []
+
+            def bank_index_days(self, since):
+                order.append("index-bank")
+                return 0
+
+        def fake_refresh() -> None:
+            order.append("members")
+
+        def fake_backfill(store, *, first, last, progress=None):
+            order.append(("backfill", first, last))
+            rows = parse_history_table(her_table(OGDC_ROW))
+            days = list(weekday_range(first, last))
+            for day in days:
+                if not store.read(day):
+                    store.save(day, rows)
+            return {"stored": len(days)}
+
+        now = datetime(2026, 10, 12, 15, 50, tzinfo=KARACHI)
+        with mock.patch.object(charts_app.sessions.law, "now_karachi",
+                               return_value=now), \
+                mock.patch("charts.universe.refresh_members",
+                           side_effect=fake_refresh), \
+                mock.patch("charts.eod.backfill", side_effect=fake_backfill), \
+                mock.patch.object(charts_app, "_sweep_session_prints") as sweep, \
+                mock.patch.object(charts_app, "_repair_session") as repair:
+            charts_app._roll_eod_window(Source(), logging.getLogger("test"))
+        first_call = next(item for item in order if isinstance(item, tuple))
+        self.assertEqual(first_call, ("backfill", MONDAY, MONDAY))
+        self.assertLess(order.index(first_call), order.index("members"))
+        self.assertLess(order.index(first_call), order.index("index-bank"))
+        self.assertEqual(sweep.call_args.args[1], MONDAY)
+        self.assertEqual(repair.call_args.args[1], MONDAY)
+        self.assertTrue(store.read(MONDAY))
 
 
 if __name__ == "__main__":

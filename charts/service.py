@@ -205,6 +205,13 @@ def _current_session(moment: datetime | None) -> date:
     return sessions.law.as_karachi(moment).date()
 
 
+def _is_forming_day(day: date, moment: datetime | None) -> bool:
+    """True only while this Karachi date's session, post-market included,
+    is still running."""
+    now = sessions.law.as_karachi(moment)
+    return day == now.date() and not sessions.law.session_finished(now)
+
+
 def _live_source_name(source: BarSource) -> str:
     """The file behind a live series, when the source can name one.
 
@@ -736,7 +743,7 @@ def _session_payload(source: BarSource, symbol: str, resolution: str, *,
     # them missing would accuse the tape of a crime it has not had the time
     # to commit.
     now = sessions.law.as_karachi(moment)
-    forming = day_date == now.date()
+    forming = _is_forming_day(day_date, moment)
     if forming:
         expected = [bucket for bucket in expected
                     if _stamp(bucket) <= _stamp(now)]
@@ -803,7 +810,7 @@ def _session_payload(source: BarSource, symbol: str, resolution: str, *,
     source_info = (info(symbol, day=day_date) if callable(info)
                    else source.capabilities().source)
     archived = _served_from_archive(source, symbol, day_date)
-    current = day == _current_session(moment).isoformat()
+    current = forming
     # The recording behind this series is named either by the archive's own
     # manifest (a stored session) or by the source's live capture (a session
     # read from the file the recorder is still writing).
@@ -996,7 +1003,7 @@ def _live_multi_payload(store: BarStore, source: BarSource, symbol: str,
         notes=notes,
         session=ChartSession(
             day=session_day,
-            current=session_day == today.isoformat(),
+            current=_is_forming_day(date.fromisoformat(session_day), moment),
             archived=archived, source=_live_source_name(source),
             note=note,
             volume_available=volume_available))
@@ -1164,7 +1171,8 @@ def _build_payload(store: BarStore, source: BarSource, symbol: str,
                         gaps=gaps, notes=notes,
                         session=ChartSession(
                             day=session_day,
-                            current=session_day == today.isoformat(),
+                            current=_is_forming_day(
+                                date.fromisoformat(session_day), moment),
                             archived=False, source=_live_source_name(source),
                             note="",
                             volume_available=any(bar.v > 0 for bar in bars)))
