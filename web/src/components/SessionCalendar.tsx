@@ -39,7 +39,7 @@ function CalendarGlyph() {
   );
 }
 
-function CaretGlyph() {
+export function CaretGlyph() {
   return (
     <svg className="cal__caret-glyph" viewBox="0 0 24 24" width="11"
       height="11" fill="none" stroke="currentColor" strokeWidth="2.2"

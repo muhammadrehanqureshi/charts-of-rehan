@@ -309,7 +309,31 @@ class BookCase(unittest.TestCase):
         self.assertEqual(book["ask_size"], 8200)
         self.assertNotEqual(book["at"], "")
         # A past session's book is its final observation, and it says so.
-        self.assertIn("stored session", book["note"])
+        self.assertEqual(
+            book["note"],
+            "A stored session's book is its final observation; "
+            "it does not move.")
+
+    def test_a_stored_session_last_price_comes_from_the_daily_close(self):
+        eod = self.tmp / "eod"
+        eod.mkdir()
+        (eod / f"{DAY.isoformat()}.ndjson").write_text(
+            json.dumps({"symbol": "OGDC", "o": 100.0, "h": 102.0,
+                        "l": 98.0, "c": 99.25, "v": 1000}) + "\n",
+            encoding="utf-8")
+        source = TapeSource(
+            clock=lambda: datetime.fromisoformat(
+                "2026-10-13T09:33:00+05:00"),
+            universe_path=self.universe,
+            capture_dirs=(self.tmp,),
+            archive_dir=self.tmp / "archive",
+            eod_dir=eod)
+        with mock.patch("charts.adapters.tape.tape_bars.capture_path",
+                        return_value=self.capture):
+            book = source.book_for("OGDC", DAY)
+        self.assertEqual(book["last"], 99.25)
+        self.assertEqual(book["bid"], 100.9)
+        self.assertEqual(book["ask"], 101.1)
 
     def test_a_row_without_a_quote_leaves_the_last_book_standing(self):
         # The 09:34 frame carried no bid or ask; the 09:33 book is the answer.

@@ -15,7 +15,7 @@
 
 import type { Resolution, SessionRow } from "../api/types";
 import { TIMEFRAMES, timeframeLabel } from "../chart/timeframes";
-import { SessionCalendar } from "./SessionCalendar";
+import { CaretGlyph, SessionCalendar } from "./SessionCalendar";
 
 function ReloadGlyph() {
   return (
@@ -92,7 +92,9 @@ export function Toolbar(props: ToolbarProps) {
           title="Choose a scrip (opens the quick search)"
         >
           <span className="toolbar__symbol-name">{symbol || "Scrip"}</span>
-          <span className="toolbar__symbol-caret" aria-hidden="true">▾</span>
+          <span className="toolbar__caret" aria-hidden="true">
+            <CaretGlyph />
+          </span>
         </button>
       </div>
 
@@ -147,7 +149,9 @@ export function Toolbar(props: ToolbarProps) {
           onClick={onToggleIndicators}
         >
           Indicators
-          <span className="toolbar__symbol-caret" aria-hidden="true">▾</span>
+          <span className="toolbar__caret" aria-hidden="true">
+            <CaretGlyph />
+          </span>
         </button>
       </div>
 
