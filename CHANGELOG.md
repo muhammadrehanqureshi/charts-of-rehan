@@ -8,6 +8,9 @@ versioned separately and only moves when a client can observe a difference.
 
 **Changed**
 
+- The `data-backup/` snapshots now include the final 2026-12-18 session,
+  with the exchange's closing prices and archive rows, so a restore starts
+  from Friday's close.
 - The long daily index proxy walk no longer leaves every daily file in
   memory. It reads each day without filling the daily read cache, so a KSE100
   daily chart does not grow the service by hundreds of megabytes; the proxy's
