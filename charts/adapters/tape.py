@@ -58,7 +58,9 @@ if str(ROOT) not in sys.path:
 from src.data import index_feed  # noqa: E402
 from src.data import tape_bars  # noqa: E402
 from src.data import tick_volume  # noqa: E402
-from src.data.sessions import now_karachi, session_bands  # noqa: E402
+from src.data.sessions import (  # noqa: E402
+    now_karachi, session_bands, session_finished as clock_session_finished,
+)
 
 from charts import resolutions as ladder
 from charts.indices import IndexStore  # noqa: E402
@@ -581,6 +583,18 @@ class TapeSource:
     def today(self) -> date:
         return self._clock().date()
 
+    def session_finished(self, day: date | str) -> bool:
+        """True when this day's session, including post-market, is over."""
+        session = _as_date(day)
+        if session is None:
+            return False
+        today = self.today()
+        if session < today:
+            return True
+        if session > today:
+            return False
+        return clock_session_finished(self._clock())
+
     def _window_start(self) -> date:
         """The oldest calendar day a read may still serve."""
         return decade_start(self.today())
@@ -653,7 +667,8 @@ class TapeSource:
                 except ValueError:
                     pass
         live = (facts_session == self.session_day()
-                and self.capture_for(facts_session) is not None)
+                and self.capture_for(facts_session) is not None
+                and not self.session_finished(facts_session))
         if facts:
             cached = self._facts_answer(session, facts_session, live)
             if cached is not None:
@@ -912,7 +927,8 @@ class TapeSource:
             # No minute tape for this day: the exchange's daily row is still
             # a measured session and gives the watchlist its open, range,
             # close and volume instead of a blank row.
-            banked = self._eod.bar(session, symbol)
+            banked = (self._eod.bar(session, symbol)
+                      if self.session_finished(session) else None)
             if banked is not None:
                 rows = [banked]
                 return self._with_venue_extremes(
@@ -936,7 +952,7 @@ class TapeSource:
         two times stay the series the chart actually draws. A session still
         forming has no closed row and keeps the tape's own price.
         """
-        if session >= self.today():
+        if not self.session_finished(session):
             return facts
         try:
             banked = self._eod.bar(session, symbol)
@@ -1186,7 +1202,7 @@ class TapeSource:
             raise UpstreamError(UpstreamError.CONNECTION,
                                 f"cannot stat {path.name}: {exc}") from exc
         identity = f"capture:{path.name}:{stat.st_size}:{stat.st_mtime_ns}"
-        finished = session < self.today()
+        finished = self.session_finished(session)
         if self._pane_cache is not None and finished:
             try:
                 cached = self._pane_cache.get_prints(wanted, session, identity)
@@ -1331,7 +1347,7 @@ class TapeSource:
             return {"symbol": wanted, "day": session.isoformat(),
                     "minutes": [], "note": "The capture could not be read."}
         identity = f"capture:{path.name}:{stat.st_size}:{stat.st_mtime_ns}"
-        finished = session < self.today()
+        finished = self.session_finished(session)
         if self._pane_cache is not None and finished:
             try:
                 cached = self._pane_cache.get_delta(wanted, session, identity)
@@ -1397,7 +1413,8 @@ class TapeSource:
                             f"session's tape yet; a thin scrip may sit "
                             f"without a resting quote."}
         last = observed["last"]
-        if session != self.today():
+        finished = self.session_finished(session)
+        if finished:
             # A finished session's tape can stop before the closing print, so
             # the exchange's own daily close is the final price to show.
             try:
@@ -1410,9 +1427,9 @@ class TapeSource:
                  "ask": observed["ask"], "ask_size": observed["ask_size"],
                  "last": last, "at": observed["at"],
                  "symbol": wanted, "day": session.isoformat(),
-                 "note": ("" if session == now_karachi().date()
-                          else "A stored session's book is its final "
-                               "observation; it does not move.")}
+                 "note": ("A stored session's book is its final "
+                          "observation; it does not move."
+                          if finished else "")}
         if isinstance(sized["bid_size"], float):
             sized["bid_size"] = int(sized["bid_size"])
         if isinstance(sized["ask_size"], float):
@@ -1732,7 +1749,7 @@ class TapeSource:
         # An archived session carries its index frames too. Bank them in the
         # index store, where they survive the capture this build read.
         try:
-            if session != self.today():
+            if self.session_finished(session):
                 self._exchange_index_minutes(session)
         except Exception:  # noqa: BLE001 - a missing index may not fail an archive
             pass
@@ -1752,7 +1769,7 @@ class TapeSource:
         for day in sorted(self._available_days(), reverse=True):
             if considered >= max(1, days):
                 break
-            if day >= self.today() or self._indices.has(day):
+            if not self.session_finished(day) or self._indices.has(day):
                 continue
             if since is not None and day < since:
                 continue
@@ -1854,11 +1871,11 @@ class TapeSource:
         if spec.subminute:
             return self._cal_tail(
                 self.filled_symbol_bars(session, canonical, symbol), limit)
-        if session != self.today():
+        if self.session_finished(session):
             # A finished session is immutable, so its folded rungs can be
-            # cached by identity. Today is still forming: caching it would
-            # serve a candle that has already moved, so it always takes the
-            # live path below.
+            # cached by identity. A forming session is still moving: caching
+            # it would serve a candle that has already moved, so it always
+            # takes the live path below.
             return self._cached_intraday_history(symbol, canonical, session,
                                                  limit)
         bars = self._minute_history(symbol, session, exchange=True)
@@ -1955,7 +1972,7 @@ class TapeSource:
         symbol pays one request, reused for a minute.
         """
         symbol = symbol.strip().upper()
-        if session != self.today():
+        if self.session_finished(session):
             # A finished session: the archive is the durable answer. A day
             # whose manifest exists but holds no file for this symbol is an
             # honest empty series, not an error. A day banked from the
@@ -2614,7 +2631,7 @@ class TapeSource:
         self._index_cache[session.isoformat()] = (key, built)
         # A finished session is banked whole, once. Today's file is still
         # growing, so its partial day is never written.
-        if built and session != self.today():
+        if built and self.session_finished(session):
             try:
                 self._indices.write(session, built)
             except OSError:
@@ -2684,7 +2701,8 @@ class TapeSource:
         """
         cache = self._candle_cache
         identity = (self._session_identity(session)
-                    if cache is not None and session != self.today() else None)
+                    if cache is not None and self.session_finished(session)
+                    else None)
         if cache is not None and identity is not None:
             try:
                 if cache.session_capture(symbol, resolution,
@@ -2941,7 +2959,7 @@ class TapeSource:
                 "with the level set to 1000 at its first bucket",
             ]
         summary = self._archive.summary(session)
-        archived_session = session != self.today() and summary is not None
+        archived_session = self.session_finished(session) and summary is not None
         if archived_session and self._archive.has(session, symbol):
             lines = [f"this is the archived {session.isoformat()} session "
                      f"({summary.bars:,} bars over {summary.symbols} symbols, "
@@ -2961,20 +2979,19 @@ class TapeSource:
                             day: date | str | None = None) -> bool:
         """Did this symbol's series for this day come from the archive?
 
-        True exactly when the read path reads the archive: a finished day that
-        the archive holds this symbol in. Today is never served from the
-        archive unless today's capture is unreadable, so a chart of the
-        running session is not labelled a stored one.
+        True exactly when the read path reads the archive: a day whose
+        post-market window has closed that the archive holds this symbol in.
+        A forming session is never served from the archive unless its
+        capture is unreadable, so its chart is not labelled a stored one.
         """
         session = _as_date(day) or self.session_day()
         symbol = symbol.strip().upper()
+        finished = self.session_finished(session)
         if symbol in INDEX_SYMBOLS:
             if self._exchange_index(symbol, session, "1m") is not None:
-                return self.capture_for(session) is not None \
-                    and session != self.today()
-            return (session != self.today()
-                    and self._archive.manifest(session) is not None)
-        return session != self.today() and self._archive.has(session, symbol)
+                return self.capture_for(session) is not None and finished
+            return finished and self._archive.manifest(session) is not None
+        return finished and self._archive.has(session, symbol)
 
     def source_info(self, symbol: str, *, day: date | str | None = None) -> SourceInfo:
         """Which source answers for this symbol on this day, and its words."""
@@ -3070,7 +3087,7 @@ class TapeSource:
             self._archive.write(
                 tape, capture=identify(capture) if capture else None,
                 built_at=self._clock().isoformat(timespec="seconds"))
-            if day != self.today():
+            if self.session_finished(day):
                 self._exchange_index_minutes(day)
         except Exception:  # noqa: BLE001 - an archive write may not break a read
             return

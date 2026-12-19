@@ -300,9 +300,14 @@ class BookCase(unittest.TestCase):
                           eod_dir=self.tmp / "eod")
 
     def test_the_last_observed_book_wins(self):
+        source = TapeSource(clock=lambda: MONDAY + timedelta(days=1),
+                            universe_path=self.universe,
+                            capture_dirs=(self.tmp,),
+                            archive_dir=self.tmp / "archive",
+                            eod_dir=self.tmp / "eod")
         with mock.patch("charts.adapters.tape.tape_bars.capture_path",
                         return_value=self.capture):
-            book = self.source().book_for("OGDC", DAY)
+            book = source.book_for("OGDC", DAY)
         self.assertEqual(book["bid"], 100.9)
         self.assertEqual(book["bid_size"], 6100)
         self.assertEqual(book["ask"], 101.1)

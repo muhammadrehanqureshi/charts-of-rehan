@@ -8,6 +8,16 @@ versioned separately and only moves when a client can observe a difference.
 
 **Changed**
 
+- Daily prices now become the site's closing prices as soon as each session's
+  post-market window closes (15:49 Monday-Thursday, 16:49 Friday), not at
+  midnight. A same-day session counts as finished only after that window, so
+  the watchlist, the instrument header, books and intraday candles use the
+  exchange's final daily close instead of the last intraday print. The
+  maintenance pass fetches the newest finished session's exchange rows before
+  membership refresh, index banking, sweep and older catch-up rows, and wakes
+  at the post-market close when it falls inside its 15-minute wait. The pass
+  banks a day only after that close, so an early partial price is not frozen
+  for the day in the write-once store.
 - The watchlist's `SCRIP` header now aligns with the ticker text in its rows,
   and the remove cross is centered in its circular hover target. Notes, empty
   states, tooltips and server messages shown in the UI now use sentence case,
