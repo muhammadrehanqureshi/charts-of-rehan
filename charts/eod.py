@@ -311,15 +311,21 @@ class EodStore:
         self._day_list = (key, found)
         return list(found)
 
-    def read(self, day: date | str) -> dict[str, dict]:
-        """The day's rows as a symbol -> row map, or {} when never stored."""
+    def read(self, day: date | str, *, cache: bool = True) -> dict[str, dict]:
+        """The day's rows as a symbol -> row map, or {} when never stored.
+
+        A whole-store walk such as the long daily index proxy passes
+        ``cache=False``: it needs every day once, and keeping every day's
+        rows would hold the whole decade in memory for no later reader.
+        """
         text = day.isoformat() if isinstance(day, date) else str(day)
         found = self._read_cache.get(text)
         if found is not None:
             return found
         path = self.day_path(text)
         rows = self._read_file(path)
-        self._read_cache[text] = rows
+        if cache:
+            self._read_cache[text] = rows
         return rows
 
     def prune(self, before: date) -> list[str]:

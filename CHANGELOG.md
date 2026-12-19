@@ -8,6 +8,10 @@ versioned separately and only moves when a client can observe a difference.
 
 **Changed**
 
+- The long daily index proxy walk no longer leaves every daily file in
+  memory. It reads each day without filling the daily read cache, so a KSE100
+  daily chart does not grow the service by hundreds of megabytes; the proxy's
+  own result is still cached.
 - The KSE100 daily chart now scales its long proxy history from the last
   proxy day before the exchange's official chain instead of the first day.
   Before, the old days printed millions beside the official 169,258.94 close;

@@ -17,7 +17,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from charts import app as charts_app  # noqa: E402
-from charts.adapters.tape import TapeSource  # noqa: E402
+from charts.adapters.tape import TapeSource, eod_index_daily  # noqa: E402
 from charts.eod import (  # noqa: E402
     EodStore, backfill, eod_bar, fetch_day, import_csv,
     parse_history_table, weekday_range,
@@ -205,6 +205,13 @@ class StoreTest(unittest.TestCase):
                  "c": 1.5, "v": 0.0}]
         self.assertEqual(self.store.save(TUESDAY, kept), 1)
         self.assertEqual(list(self.store.read(TUESDAY)), ["PRL"])
+
+    def test_the_daily_index_proxy_does_not_retain_every_day(self):
+        self.store.save(MONDAY, parse_history_table(her_table(OGDC_ROW)))
+        self.store.save(TUESDAY, parse_history_table(her_table(OGDC_ROW)))
+        bars = eod_index_daily(self.store, "KSE100")
+        self.assertEqual(len(bars), 2)
+        self.assertEqual(self.store._read_cache, {})
 
     def test_a_second_save_overwrites_atomically(self):
         rows = parse_history_table(her_table(OGDC_ROW))

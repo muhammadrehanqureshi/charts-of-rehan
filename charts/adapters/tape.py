@@ -325,7 +325,7 @@ def eod_index_daily(store: EodStore, symbol: str, *,
     out: list[Bar] = []
     for text in days:
         try:
-            rows = store.read(text)
+            rows = store.read(text, cache=False)
         except (OSError, ValueError):
             continue
         priced: list[tuple[str, dict[str, float]]] = []
