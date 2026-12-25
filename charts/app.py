@@ -207,6 +207,9 @@ EOD_CATCHUP_DAYS = 20
 #: close. A day that is whole is never rewritten, so a wider window costs a
 #: few file reads and no network read at all.
 REPAIR_WINDOW_SESSIONS = 5
+#: Finished sessions a catch-up pass looks back through for a day the
+#: archive never received (for example while the machine was off).
+ARCHIVE_CATCHUP_SESSIONS = 20
 #: Maintenance cadence lives in charts.lightweight; see that file for the
 #: machine budget.
 
@@ -396,8 +399,11 @@ def _roll_eod_window(source: TapeSource, logger: logging.Logger) -> str:
     # auction and every minute the recorder missed. One sweep per session, in
     # its own thread: the maintenance cadence must never wait on hundreds of
     # paced reads.
-    if not session_running and finished_day is not None:
-        _sweep_session_prints(source, finished_day, logger)
+    if finished_day is not None:
+        if not session_running:
+            _sweep_session_prints(source, finished_day, logger)
+        # Repair and catch-up read finished days from the datafeed, so they
+        # may run while today's session is still trading without touching it.
         _repair_session(source, finished_day, logger)
 
     # Older gaps are caught up last; the newest finished day is never left
@@ -419,8 +425,12 @@ def _roll_eod_window(source: TapeSource, logger: logging.Logger) -> str:
 _SWEPT_SESSIONS: set[str] = set()
 #: Sessions this process has already repaired or tried to repair.
 _REPAIRED_SESSIONS: set[str] = set()
+#: Missing-session sets this process has already tried to bank.
+_CAUGHT_SESSIONS: set[tuple[str, ...]] = set()
 #: The sweep thread of this process, so the repair pass can wait for it.
 _SWEEP_THREAD: threading.Thread | None = None
+#: The repair/catch-up thread of this process, so passes cannot overlap.
+_REPAIR_THREAD: threading.Thread | None = None
 
 
 def _sweep_session_prints(source, today, logger) -> None:
@@ -473,16 +483,16 @@ def _sweep_session_prints(source, today, logger) -> None:
 
 
 def _repair_session(source, today, logger) -> None:
-    """Re-bank a finished session the recorder only partly captured.
+    """Re-bank a partly captured session and any finished session missing.
 
-    The sweep above banks a day the recorder never saw. This pass is for the
-    day it saw only part of: a dropout at mid-morning leaves a session banked
-    with a morning and no afternoon, and that day is thin against the session
-    law. The venue's portal cannot be read after the next open, so the
-    datafeed's whole series is the copy such a day is rebuilt from; a day that
-    is already whole is never touched. One pass per session, after the sweep,
-    in its own thread: the maintenance cadence never waits on a whole universe
-    of paced reads.
+    The sweep above banks the newest finished day from the venue portal.
+    This pass covers the two cases the portal cannot: a day the recorder
+    only partly captured (thin against the session law), and a day that
+    never reached the archive because the machine was off. The datafeed's
+    whole series is the copy both are rebuilt from; a day that is already
+    whole or a window with nothing missing fetches nothing. It runs in its
+    own thread once per finished day / missing set: the maintenance cadence
+    never waits on a whole universe of paced reads.
     """
     if not isinstance(source, TapeSource):
         return
@@ -492,30 +502,72 @@ def _repair_session(source, today, logger) -> None:
         if (today - day).days > 14:
             return  # a fortnight of holidays: nothing to repair, and no loop
     stamp = day.isoformat()
-    if stamp in _REPAIRED_SESSIONS:
+    need_repair = stamp not in _REPAIRED_SESSIONS
+
+    cutoff = min(day + timedelta(days=1),
+                 sessions.law.now_karachi().date())
+    missing: list[date] = []
+    try:
+        from charts import scstrade
+
+        missing = scstrade.missing_sessions(
+            days=ARCHIVE_CATCHUP_SESSIONS,
+            archive_dir=source.archive.root, today=cutoff)
+    except Exception as exc:  # noqa: BLE001 - retried on the next pass
+        LOGGER.warning("archive catch-up: %s: %s",
+                       type(exc).__name__, exc)
+    key = tuple(item.isoformat() for item in missing)
+    need_catchup = bool(key) and key not in _CAUGHT_SESSIONS
+
+    global _REPAIR_THREAD
+    if _REPAIR_THREAD is not None and _REPAIR_THREAD.is_alive():
         return
-    _REPAIRED_SESSIONS.add(stamp)
+    if not need_repair and not need_catchup:
+        return
+    if need_repair:
+        _REPAIRED_SESSIONS.add(stamp)
+    if need_catchup:
+        _CAUGHT_SESSIONS.add(key)
 
     def run():
         sweep = _SWEEP_THREAD
         if sweep is not None and sweep.is_alive():
             sweep.join(timeout=1800)
-        try:
-            from charts import scstrade
+        from charts import scstrade
 
-            summary = scstrade.repair_history(
-                days=REPAIR_WINDOW_SESSIONS, archive_dir=source.archive.root,
-                today=today, progress=LOGGER.info)
-        except Exception as exc:  # noqa: BLE001 - logged, never fatal
-            LOGGER.warning("session repair: %s: %s",
-                           type(exc).__name__, exc)
-            return
-        for item in summary["written"]:
-            LOGGER.info("session repair: re-banked %s, %s scrip(s), "
-                        "%s bar(s)", item["day"], item["symbols"],
-                        item["bars"])
+        if need_repair:
+            try:
+                summary = scstrade.repair_history(
+                    days=REPAIR_WINDOW_SESSIONS,
+                    archive_dir=source.archive.root,
+                    today=today, progress=LOGGER.info)
+            except Exception as exc:  # noqa: BLE001 - logged, never fatal
+                LOGGER.warning("session repair: %s: %s",
+                               type(exc).__name__, exc)
+            else:
+                for item in summary["written"]:
+                    LOGGER.info("session repair: re-banked %s, %s scrip(s), "
+                                "%s bar(s)", item["day"], item["symbols"],
+                                item["bars"])
+        if need_catchup:
+            try:
+                summary = scstrade.catch_up_history(
+                    days=ARCHIVE_CATCHUP_SESSIONS,
+                    archive_dir=source.archive.root, today=cutoff,
+                    progress=LOGGER.info)
+            except Exception as exc:  # noqa: BLE001 - retry next pass
+                _CAUGHT_SESSIONS.discard(key)
+                LOGGER.warning("archive catch-up: %s: %s",
+                               type(exc).__name__, exc)
+            else:
+                for item in summary["written"]:
+                    LOGGER.info("archive catch-up: banked %s, %s scrip(s), "
+                                "%s bar(s)", item["day"], item["symbols"],
+                                item["bars"])
 
-    threading.Thread(target=run, daemon=True, name="session-repair").start()
+    _REPAIR_THREAD = threading.Thread(target=run, daemon=True,
+                                      name="session-repair")
+    _REPAIR_THREAD.start()
 
 
 def _eod_next_wait(now: datetime) -> float:
