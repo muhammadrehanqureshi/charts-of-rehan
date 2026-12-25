@@ -8,6 +8,14 @@ versioned separately and only moves when a client can observe a difference.
 
 **Changed**
 
+- The `data-backup/` snapshots now include the 2026-12-21 to 2026-12-24
+  sessions, with the exchange's daily rows and the datafeed's minute archive.
+- The maintenance pass now banks finished sessions the archive is missing,
+  not only sessions whose capture stopped early. When the machine is off for
+  several sessions, the service catches those days up from the chart datafeed
+  on startup and checks again every 15 minutes; a window with no missing day
+  fetches nothing. The repair pass also runs while the day's session is still
+  trading, because it only reads finished days.
 - A default `TapeSource` no longer calls the exchange's print series. The
   `venue_fill` switch guarded the broker minute grid but not the print fill,
   so tests and one-shot commands made live HTTPS requests and could block for

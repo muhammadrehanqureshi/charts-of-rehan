@@ -33,6 +33,7 @@ Usage::
 
     python -m charts.scstrade import --days 20
     python -m charts.scstrade import --days 60 --symbols PRL OGDC
+    python -m charts.scstrade catchup --days 20
     python -m charts.scstrade repair --days 30
     python -m charts.scstrade show PRL
 
@@ -73,6 +74,11 @@ USER_AGENT = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
 #: but every one of those is a fold of the minute bars the service already
 #: folds itself, so only the base grain is ever fetched.
 RESOLUTION = 1
+
+#: Finished sessions the maintenance pass looks back through for a day the
+#: archive never received. A machine that was off for a few days catches up
+#: on its own; a longer gap is still bounded by the EOD window.
+CATCHUP_WINDOW_SESSIONS = 20
 
 #: Half a request a second: a whole universe pass is paced rather than fired.
 PACING_SECONDS = 0.35
@@ -481,6 +487,62 @@ def thin_sessions(days: int = 30, *, archive_dir: Path | str | None = None,
     return held
 
 
+def missing_sessions(days: int = CATCHUP_WINDOW_SESSIONS, *,
+                     archive_dir: Path | str | None = None,
+                     today: date | None = None) -> list[date]:
+    """The finished trading sessions in the window with no archive day.
+
+    ``today`` is the exclusive upper bound: a service that starts after a
+    gap passes the day after the newest finished session so that session is
+    included. Weekends and holidays are not sessions and are skipped, and a
+    day behind the rolling decade floor is never asked for.
+    """
+    archive = SessionArchive(archive_dir or DEFAULT_ARCHIVE_DIR)
+    current = today or law.now_karachi().date()
+    archived = set(archive.days())
+    floor = decade_start(current)
+    missing: list[date] = []
+    checked = 0
+    cursor = current - timedelta(days=1)
+    limit = max(1, days) * 4 + 30
+    while checked < max(1, days) and (current - cursor).days <= limit:
+        if cursor < floor:
+            break
+        if law.session_bands(cursor):
+            checked += 1
+            if cursor.isoformat() not in archived:
+                missing.append(cursor)
+        cursor -= timedelta(days=1)
+    return sorted(missing)
+
+
+def catch_up_history(symbols: list[str] | None = None, *,
+                     days: int = CATCHUP_WINDOW_SESSIONS,
+                     archive_dir: Path | str | None = None,
+                     stage_dir: Path | str | None = None,
+                     today: date | None = None,
+                     progress=None) -> dict:
+    """Bank every finished session the archive is missing in the window.
+
+    The recorder can be off while the machine is off, and the venue portal
+    keeps only its newest session. The datafeed still holds the whole series,
+    so the sessions that never reached the archive are fetched and written
+    whole. A window with nothing missing fetches nothing, so the maintenance
+    pass can call this every quarter hour at no network cost.
+    """
+    missing = missing_sessions(days, archive_dir=archive_dir, today=today)
+    if not missing:
+        return {"missing": [], "written": []}
+    if progress:
+        progress("missing session(s): "
+                 + ", ".join(day.isoformat() for day in missing))
+    summary = import_history(symbols, days=len(missing), only=missing,
+                             archive_dir=archive_dir, stage_dir=stage_dir,
+                             today=today, progress=progress)
+    return {"missing": [day.isoformat() for day in missing],
+            "written": summary["written"]}
+
+
 def repair_history(*, days: int = 30, symbols: list[str] | None = None,
                    archive_dir: Path | str | None = None,
                    stage_dir: Path | str | None = None,
@@ -616,6 +678,13 @@ def main(argv: list[str] | None = None) -> int:
     take.add_argument("--symbols", nargs="*", default=None,
                       help="scrips to import (default: the KMIALL universe)")
     take.add_argument("--archive-dir", type=Path, default=None)
+    catch = commands.add_parser("catchup", help="bank the sessions the "
+                               "archive is missing")
+    catch.add_argument("--days", type=int, default=CATCHUP_WINDOW_SESSIONS,
+                       help="finished sessions to check (default: 20)")
+    catch.add_argument("--symbols", nargs="*", default=None,
+                       help="scrips to import (default: the KMIALL universe)")
+    catch.add_argument("--archive-dir", type=Path, default=None)
     mend = commands.add_parser("repair", help="re-bank the sessions a "
                                "recorder dropout left thin")
     mend.add_argument("--days", type=int, default=30,
@@ -648,6 +717,22 @@ def main(argv: list[str] | None = None) -> int:
             if bars:
                 print(f"{day} {len(bars)} minute(s) "
                       f"{bars[0].t[11:16]}..{bars[-1].t[11:16]}")
+        return 0
+
+    if args.command == "catchup":
+        try:
+            summary = catch_up_history(args.symbols, days=args.days,
+                                       archive_dir=args.archive_dir,
+                                       today=law.now_karachi().date(),
+                                       progress=lambda line: print(line,
+                                                                   flush=True))
+        except (OSError, ValueError) as exc:
+            print(f"catch-up refused: {exc}", file=sys.stderr)
+            return 1
+        if not summary["missing"]:
+            return 0
+        print(f"caught up {len(summary['written'])} of "
+              f"{len(summary['missing'])} missing session(s)")
         return 0
 
     if args.command == "repair":

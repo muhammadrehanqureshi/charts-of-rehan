@@ -82,6 +82,56 @@ class RepairTest(unittest.TestCase):
             self.assertEqual(summary, {"thin": [], "written": []})
 
 
+class CatchUpTest(unittest.TestCase):
+
+    def test_missing_finished_sessions_are_named(self):
+        with tempfile.TemporaryDirectory() as directory:
+            archive = SessionArchive(Path(directory) / "archive")
+            missing = scstrade.missing_sessions(
+                4, archive_dir=archive.root, today=DATE_AFTER)
+            self.assertEqual(missing, [date(2026, 12, 7), date(2026, 12, 8),
+                                       date(2026, 12, 9), date(2026, 12, 10)])
+
+    def test_catch_up_banks_only_the_missing_sessions(self):
+        with tempfile.TemporaryDirectory() as directory:
+            archive = SessionArchive(Path(directory) / "archive")
+            archive.write_import(
+                date(2026, 12, 7), "PRL",
+                [_bar(stamp)
+                 for stamp in expected_minutes_for(date(2026, 12, 7))])
+            first, last = date(2026, 12, 8), date(2026, 12, 10)
+            rows = []
+            for day in (first, date(2026, 12, 9), last):
+                rows.extend(_rows(day))
+            with mock.patch.object(scstrade, "fetch_minutes",
+                                   return_value=rows) as fetch:
+                summary = scstrade.catch_up_history(
+                    ["PRL"], days=4, archive_dir=archive.root,
+                    stage_dir=Path(directory) / "stage", today=DATE_AFTER)
+            self.assertEqual(summary["missing"],
+                             ["2026-12-08", "2026-12-09", "2026-12-10"])
+            self.assertEqual([item["day"] for item in summary["written"]],
+                             ["2026-12-08", "2026-12-09", "2026-12-10"])
+            fetch.assert_called_once_with("PRL", first, last)
+            self.assertEqual(len(archive.read(last, "PRL")),
+                             len(expected_minutes_for(last)))
+
+    def test_a_full_archive_fetches_nothing(self):
+        with tempfile.TemporaryDirectory() as directory:
+            archive = SessionArchive(Path(directory) / "archive")
+            for day in (date(2026, 12, 7), date(2026, 12, 8),
+                        date(2026, 12, 9), date(2026, 12, 10)):
+                archive.write_import(
+                    day, "PRL",
+                    [_bar(stamp) for stamp in expected_minutes_for(day)])
+            with mock.patch.object(scstrade, "fetch_minutes",
+                                   side_effect=AssertionError("no fetch")):
+                summary = scstrade.catch_up_history(
+                    days=4, archive_dir=archive.root,
+                    stage_dir=Path(directory) / "stage", today=DATE_AFTER)
+            self.assertEqual(summary, {"missing": [], "written": []})
+
+
 DATE_AFTER = date(2026, 12, 11)
 
 
