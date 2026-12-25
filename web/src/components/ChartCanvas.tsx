@@ -74,6 +74,7 @@ import {
   realTimeAt,
   type LiquidityZonePaint,
   type OverlayPositions,
+  type SmcOverlayPaint,
   type ProfileBarSource,
 } from "../chart/overlay";
 import { flowColumns } from "../chart/flow";
@@ -98,6 +99,7 @@ import { computeIndicators, seriesData } from "../indicators/compute";
 import { definitionFor } from "../indicators/registry";
 import { liquidityZones, scriptDrawsZones } from "../indicators/zones";
 import { liquidityMtf } from "../indicators/liquidityMtf";
+import { smcStructure, type SmcBar } from "../indicators/smcStructure";
 
 const MIN_WIDTH = 320;
 const MIN_HEIGHT = 220;
@@ -347,6 +349,8 @@ interface EngineState {
   rules: SessionRules | null;
   /** The liquidity study's bands, already in tape instants and prices. */
   zonePaints: LiquidityZonePaint[];
+  /** REHAN3's structure, liquidity and FVG marks, in tape instants. */
+  smcPaint: SmcOverlayPaint;
   /** Every study pane's own legend, by the study's id. */
   readonly studies: Map<string, StudyLegend>;
   /** The legend node written under each study, kept across polls. */
@@ -1051,6 +1055,7 @@ export function ChartCanvas(props: ChartCanvasProps) {
       dailyFlags: [],
       rules: null,
       zonePaints: [],
+      smcPaint: { structure: [], liquidity: [], gaps: [] },
       studies: new Map(),
       studyNodes: new Map(),
     };
@@ -1227,6 +1232,7 @@ export function ChartCanvas(props: ChartCanvasProps) {
     // the bar its session opens on, found by instant rather than by time.
     state.rules = sessionRuleMap(realTimes, resolution);
     state.zonePaints = zonePaintsFor(indicators, accepted);
+    state.smcPaint = smcPaintsFor(indicators, accepted);
     state.index.clear();
     const candlesData: CandlestickData[] = [];
     const volumeData: HistogramData[] = [];
@@ -1468,6 +1474,7 @@ export function ChartCanvas(props: ChartCanvasProps) {
       midDrag,
       positions,
       zones: state.zonePaints,
+      smc: state.smcPaint,
       bars,
     });
     // Session rules last, so a white dotted line is never hidden under a
@@ -2598,6 +2605,124 @@ function mtfPaintsFor(
     bottom: zone.bottom,
     label: zone.label,
   }));
+}
+
+function smcNumber(spec: IndicatorSpec, key: string, fallback: number): number {
+  const raw = spec.params[key];
+  const parsed = typeof raw === "number" ? raw : Number(raw);
+  return Number.isFinite(parsed) ? parsed : fallback;
+}
+
+function smcToggle(spec: IndicatorSpec, key: string, fallback: boolean): boolean {
+  const raw = spec.params[key];
+  if (raw === undefined) {
+    return fallback;
+  }
+  return Number(raw) !== 0;
+}
+
+function smcColor(spec: IndicatorSpec, key: string, fallback: string): string {
+  const raw = spec.params[key];
+  return typeof raw === "string" && raw.trim().length > 0 ? raw : fallback;
+}
+
+/** REHAN3: every visible PSX SMC study, mapped from bars to tape instants. */
+function smcPaintsFor(
+  specs: readonly IndicatorSpec[],
+  bars: readonly ZoneSourceBar[],
+): SmcOverlayPaint {
+  const empty: SmcOverlayPaint = { structure: [], liquidity: [], gaps: [] };
+  const spec = specs.find((item) => item.visible && item.type === "psxsmc");
+  if (spec === undefined || bars.length === 0) {
+    return empty;
+  }
+  const intraday = bars.some((bar) => !bar.daily);
+  const source: SmcBar[] = [];
+  for (const bar of bars) {
+    if (intraday && bar.daily) {
+      continue;
+    }
+    source.push({
+      realMs: bar.realMs, open: bar.open, high: bar.high,
+      low: bar.low, close: bar.close, daily: bar.daily,
+    });
+  }
+  const result = smcStructure(source, {
+    pivotLength: smcNumber(spec, "pivotLength", 4),
+    mssBodyAtr: smcNumber(spec, "mssBodyAtr", 0.8),
+    showStructure: smcToggle(spec, "showStructure", true),
+    maxStructureMarks: smcNumber(spec, "maxStructureMarks", 6),
+    bullColor: smcColor(spec, "bullColor", "#089981"),
+    bearColor: smcColor(spec, "bearColor", "#f23645"),
+    showLiquidity: smcToggle(spec, "showLiquidity", true),
+    showEqualPools: smcToggle(spec, "showEqualPools", false),
+    customBslSll: smcToggle(spec, "customBslSll", true),
+    equalToleranceAtr: smcNumber(spec, "equalToleranceAtr", 0.12),
+    maxLiquidityMarks: smcNumber(spec, "maxLiquidityMarks", 4),
+    showFvgZones: smcToggle(spec, "showFvgZones", true),
+    showBullFvg: smcToggle(spec, "showBullFvg", true),
+    showBearFvg: smcToggle(spec, "showBearFvg", true),
+    showInverseFvg: smcToggle(spec, "showInverseFvg", true),
+    keepMitigatedFvg: smcToggle(spec, "keepMitigatedFvg", true),
+    maxGapZones: smcNumber(spec, "maxGapZones", 4),
+  });
+  const at = (index: number): number | null => source[index]?.realMs ?? null;
+  const structure = result.structure.flatMap((mark) => {
+    const from = at(mark.fromBar);
+    const to = at(mark.toBar);
+    const labelAt = at(mark.labelBar);
+    if (from === null || to === null || labelAt === null) {
+      return [];
+    }
+    return [{
+      from, to, level: mark.level, labelAt,
+      tag: mark.tag, color: mark.color, bullish: mark.bullish,
+    }];
+  });
+  const liquidity = result.liquidity.flatMap((level) => {
+    const pivotAt = at(level.pivotBar);
+    if (pivotAt === null) {
+      return [];
+    }
+    if (level.swept) {
+      const sweepAt = level.sweepBar === undefined ? null : at(level.sweepBar);
+      if (sweepAt === null || level.sweepPrice === undefined) {
+        return [];
+      }
+      return [{
+        anchor: sweepAt,
+        price: level.sweepPrice,
+        label: `${level.tag} sweep`,
+        color: level.color,
+        isHigh: level.isHigh,
+        swept: true,
+        extendRight: false,
+      }];
+    }
+    return [{
+      anchor: pivotAt,
+      price: level.price,
+      label: level.tag,
+      color: level.color,
+      isHigh: level.isHigh,
+      swept: false,
+      extendRight: true,
+    }];
+  });
+  const gaps = result.gaps.flatMap((gap) => {
+    const from = at(gap.fromBar);
+    const to = at(gap.toBar);
+    if (from === null || to === null) {
+      return [];
+    }
+    return [{
+      from, to, top: gap.top, bottom: gap.bottom,
+      color: gap.color, inverted: gap.inverted,
+      touched: gap.touched,
+      label: gap.inverted ? "iFVG" : "FVG",
+    }];
+  });
+  return { structure, liquidity, gaps };
 }
 
 /**

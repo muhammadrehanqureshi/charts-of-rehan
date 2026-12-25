@@ -278,7 +278,8 @@ function computeOne(spec: IndicatorSpec, data: SeriesData): IndicatorOutput {
         };
       }
       case "liquidityzones":
-      case "liquiditymtf": {
+      case "liquiditymtf":
+      case "psxsmc": {
         // Boxes, not a plot: the chart's overlay paints the zones from the
         // same tape, so the study contributes no series to the panes.
         return {

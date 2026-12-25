@@ -26,6 +26,9 @@ const NUMBER = (
 const TOGGLE = (key: string, label: string, value: boolean): ParamDef =>
   ({ key, label, kind: "toggle", default: value ? 1 : 0 });
 
+const COLOR = (key: string, label: string, value: string): ParamDef =>
+  ({ key, label, kind: "color", default: value });
+
 export const COLORS: readonly string[] = [
   "#6ea8fe", "#d9a13b", "#2fbf71", "#e05252", "#b58cff",
   "#4dd0e1", "#f28e2b", "#9ccc65", "#f06292", "#90a4ae",
@@ -187,6 +190,33 @@ export const DEFINITIONS: readonly IndicatorDefinition[] = [
     lines: [],
   },
   {
+    type: "psxsmc",
+    label: "REHAN3",
+    description: "PSX SMC Structure & Liquidity: BOS / CHoCH / MSS breaks, " +
+      "swing liquidity labels and sweeps, and FVG / iFVG boxes.",
+    placement: "overlay",
+    params: [
+      NUMBER("pivotLength", "swing pivot length", 4, 2, 20),
+      NUMBER("mssBodyAtr", "MSS body threshold (ATR)", 0.8, 0.1, 5, 0.1),
+      TOGGLE("showStructure", "show BOS / CHoCH / MSS", true),
+      NUMBER("maxStructureMarks", "recent structure breaks", 6, 2, 30),
+      COLOR("bullColor", "bullish colour", "#089981"),
+      COLOR("bearColor", "bearish colour", "#f23645"),
+      TOGGLE("showLiquidity", "show swing liquidity", true),
+      TOGGLE("showEqualPools", "show equal highs / lows", false),
+      TOGGLE("customBslSll", "custom labels: BSL below / SSL above", true),
+      NUMBER("equalToleranceAtr", "equal-level tolerance (ATR)", 0.12, 0.01, 1, 0.01),
+      NUMBER("maxLiquidityMarks", "recent liquidity levels", 4, 2, 20),
+      TOGGLE("showFvgZones", "show FVG / iFVG zones", true),
+      TOGGLE("showBullFvg", "show bullish FVG", true),
+      TOGGLE("showBearFvg", "show bearish FVG", true),
+      TOGGLE("showInverseFvg", "convert to iFVG on close-through", true),
+      TOGGLE("keepMitigatedFvg", "keep touched gaps, dim them", true),
+      NUMBER("maxGapZones", "recent FVG / iFVG zones", 4, 1, 20),
+    ],
+    lines: [],
+  },
+  {
     type: "formula",
     label: "Custom formula",
     description: "Write an indicator with sma/ema/rsi/atr and arithmetic.",
@@ -335,7 +365,10 @@ export function initialIndicators(): IndicatorSpec[] {
   const liquidity = createIndicator("liquiditymtf", {
     id: "initial-liquidity-mtf", color: "#f23645",
   });
-  return [delta, rehan1, liquidity]
+  const smc = createIndicator("psxsmc", {
+    id: "initial-psxsmc", color: "#089981",
+  });
+  return [delta, rehan1, liquidity, smc]
     .filter((spec): spec is IndicatorSpec => spec !== null);
 }
 

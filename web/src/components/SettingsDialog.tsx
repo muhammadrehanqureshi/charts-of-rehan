@@ -275,6 +275,15 @@ export function IndicatorSettingsDialog(props: IndicatorSettingsProps) {
                       controller.setParam(spec.id, param.key,
                         event.target.value)}
                   />
+                ) : param.kind === "color" ? (
+                  <input
+                    type="color"
+                    aria-label={param.label}
+                    value={paramValue(spec, param)}
+                    onChange={(event) =>
+                      controller.setParam(spec.id, param.key,
+                        event.target.value)}
+                  />
                 ) : (
                   <textarea
                     rows={definition?.formula ? 12 : 3}
