@@ -14,7 +14,7 @@ export interface ParamDef {
   readonly key: string;
   readonly label: string;
   /** A toggle is stored as 1 or 0, so a spec stays plain JSON. */
-  readonly kind: "number" | "text" | "toggle";
+  readonly kind: "number" | "text" | "toggle" | "color";
   readonly default: number | string;
   readonly min?: number;
   readonly max?: number;

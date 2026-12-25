@@ -6,6 +6,13 @@ versioned separately and only moves when a client can observe a difference.
 
 ## Unreleased
 
+**Added**
+
+- REHAN3 is the native port of the PSX SMC Structure & Liquidity study:
+  BOS / CHoCH / MSS structure lines and labels, swing liquidity levels with
+  BSL / SSL mapping and sweep marks, equal-high/low pools, and FVG / iFVG
+  zones with the script's thresholds, colours and counts in its settings.
+
 **Changed**
 
 - The `data-backup/` snapshots now include the 2026-12-21 to 2026-12-24

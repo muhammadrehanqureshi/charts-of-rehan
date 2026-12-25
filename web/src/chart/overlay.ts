@@ -660,6 +660,8 @@ export interface OverlayShapeInput {
   readonly positions: OverlayPositions;
   /** The liquidity study's zones, painted under every drawing. */
   readonly zones?: readonly LiquidityZonePaint[];
+  /** REHAN3's structure breaks, liquidity levels and FVG boxes. */
+  readonly smc?: SmcOverlayPaint;
   /** Bars behind the profile tool, or null when the chart holds none. */
   readonly bars?: ProfileBarSource | null;
   /**
@@ -684,6 +686,43 @@ export interface LiquidityZonePaint {
    * the reader's own marker, not the quiet context the older study gives.
    */
   readonly label?: string;
+}
+
+export interface SmcStructurePaint {
+  readonly from: number;
+  readonly to: number;
+  readonly level: number;
+  readonly labelAt: number;
+  readonly tag: string;
+  readonly color: string;
+  readonly bullish: boolean;
+}
+
+export interface SmcLiquidityPaint {
+  readonly anchor: number;
+  readonly price: number;
+  readonly label: string;
+  readonly color: string;
+  readonly isHigh: boolean;
+  readonly swept: boolean;
+  readonly extendRight: boolean;
+}
+
+export interface SmcGapPaint {
+  readonly from: number;
+  readonly to: number;
+  readonly top: number;
+  readonly bottom: number;
+  readonly color: string;
+  readonly inverted: boolean;
+  readonly touched: boolean;
+  readonly label: string;
+}
+
+export interface SmcOverlayPaint {
+  readonly structure: readonly SmcStructurePaint[];
+  readonly liquidity: readonly SmcLiquidityPaint[];
+  readonly gaps: readonly SmcGapPaint[];
 }
 
 interface ZoneInk {
@@ -849,6 +888,96 @@ function paintZones(
   context.restore();
 }
 
+function hexAlpha(color: string, alpha: number): string {
+  const hex = color.trim().replace(/^#/, "");
+  if (/^[0-9a-fA-F]{6}$/.test(hex)) {
+    const r = parseInt(hex.slice(0, 2), 16);
+    const g = parseInt(hex.slice(2, 4), 16);
+    const b = parseInt(hex.slice(4, 6), 16);
+    return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+  }
+  return color;
+}
+
+/** REHAN3's study layer: gaps first, then structure and liquidity marks. */
+function paintSmc(
+  context: CanvasRenderingContext2D,
+  frame: OverlayFrame,
+  smc: SmcOverlayPaint,
+  positions: OverlayPositions,
+): void {
+  context.save();
+  context.font = TAG_FONT;
+  context.textBaseline = "middle";
+  for (const gap of smc.gaps) {
+    const left = positions.xAt(gap.from);
+    if (left === null || left > frame.plotWidth) {
+      continue;
+    }
+    const right = Math.max(frame.plotWidth, positions.xAt(gap.to) ?? left);
+    const top = Math.min(positions.yAt(gap.top), positions.yAt(gap.bottom));
+    const bottom = Math.max(positions.yAt(gap.top), positions.yAt(gap.bottom));
+    const height = Math.max(3, bottom - top);
+    const alpha = gap.inverted ? 0.18 : gap.touched ? 0.04 : 0.10;
+    context.fillStyle = hexAlpha(gap.color, alpha);
+    context.strokeStyle = gap.color;
+    context.lineWidth = 1;
+    context.beginPath();
+    context.rect(left, top, Math.max(0, right - left), height);
+    context.fill();
+    context.stroke();
+    context.fillStyle = gap.color;
+    context.textAlign = "center";
+    context.font = "600 9px ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", sans-serif";
+    context.fillText(gap.label, left + Math.max(20, right - left) / 2,
+      top + height / 2);
+    context.font = TAG_FONT;
+  }
+  for (const mark of smc.structure) {
+    const x1 = positions.xAt(mark.from);
+    const x2 = positions.xAt(mark.to);
+    if (x1 === null || x2 === null) {
+      continue;
+    }
+    const y = positions.yAt(mark.level);
+    context.strokeStyle = mark.color;
+    context.lineWidth = 1;
+    context.beginPath();
+    context.moveTo(x1, y);
+    context.lineTo(x2, y);
+    context.stroke();
+    const labelX = positions.xAt(mark.labelAt) ?? (x1 + x2) / 2;
+    context.fillStyle = mark.color;
+    context.textAlign = "center";
+    context.textBaseline = mark.bullish ? "bottom" : "top";
+    context.fillText(mark.tag, labelX, y + (mark.bullish ? -3 : 3));
+  }
+  context.font = TAG_FONT;
+  context.textBaseline = "middle";
+  for (const level of smc.liquidity) {
+    const x = positions.xAt(level.anchor);
+    if (x === null || x > frame.plotWidth) {
+      continue;
+    }
+    const y = positions.yAt(level.price);
+    if (!level.swept && level.extendRight) {
+      context.strokeStyle = level.color;
+      context.lineWidth = 1;
+      context.setLineDash([2, 3]);
+      context.beginPath();
+      context.moveTo(x, y);
+      context.lineTo(frame.plotWidth, y);
+      context.stroke();
+      context.setLineDash([]);
+    }
+    context.fillStyle = level.color;
+    context.textAlign = "left";
+    context.textBaseline = level.isHigh ? "bottom" : "top";
+    context.fillText(level.label, x + 3, y + (level.isHigh ? -3 : 3));
+  }
+  context.restore();
+}
+
 /**
  * Paint one frame: every kept drawing, then the live one mid-drag.
  * context/globalAlpha are the caller's; this must not touch state.
@@ -868,6 +997,9 @@ export function paintOverlay(
     // up when the reader hides their own lines.
     if (input.zones !== undefined && input.zones.length > 0) {
       paintZones(context, frame, input.zones, input.positions);
+    }
+    if (input.smc !== undefined) {
+      paintSmc(context, frame, input.smc, input.positions);
     }
   }
   if (input.hidden && input.midDrag === null) {
