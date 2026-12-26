@@ -530,6 +530,10 @@ class TapeSource:
         #: Keyed like the tape cache: a growing live file has a new
         #: (day, path, size, mtime), so today's newest frames arrive.
         self._index_cache: dict[str, tuple[tuple, dict[str, list[Bar]]]] = {}
+        #: Which rail answered each session's index minutes: the capture's
+        #: EXS-FEED frames or the stored chart datafeed day. The notes use it
+        #: so the words always name the file the chart really read.
+        self._index_origin: dict[tuple[str, str], str] = {}
         #: Order-print reports, cached per (day, symbol) file identity, the
         #: same identity rule the bar and index caches use.
         self._prints_cache: dict[tuple[str, str], tuple[tuple, dict]] = {}
@@ -2595,49 +2599,69 @@ class TapeSource:
         return None
 
     def _exchange_index_minutes(self, session: date) -> dict[str, list[Bar]]:
-        """The exchange's own index minutes for a session, from the capture.
+        """The exchange's own index minutes for a session.
 
         Built from the EXS-FEED frames the recorder banked and cached per
         capture identity, so a live file re-reads as it grows and a finished
-        session reads once. There is no archive fallback for the index: the
-        archive keeps symbols, and the index frames live only in a capture.
+        session reads once. A stored day that holds more minutes than the
+        capture's frames - the chart datafeed's complete day - wins over the
+        capture, because a thin capture series is not the complete session.
         """
+        day = session.isoformat()
         stored = self._indices.read(session)
         path = self.capture_for(session)
         if path is None:
+            for name in stored:
+                self._index_origin[(day, name)] = "datafeed"
             return stored
         try:
             stat = path.stat()
         except OSError:
+            for name in stored:
+                self._index_origin[(day, name)] = "datafeed"
             return stored
-        key = (session.isoformat(), str(path), stat.st_size, stat.st_mtime_ns)
-        cached = self._index_cache.get(session.isoformat())
+        key = (day, str(path), stat.st_size, stat.st_mtime_ns)
+        cached = self._index_cache.get(day)
         if cached is not None and cached[0] == key:
-            return cached[1]
-        built: dict[str, list[Bar]] = {}
-        for name, rows in ((INDEX_KSE100,
-                            index_feed.minute_bars(path, session, INDEX_KSE100)),
-                           (INDEX_KMIALLSHR,
-                            index_feed.minute_bars(path, session, INDEX_KMIALLSHR))):
-            bars: list[Bar] = []
-            for row in rows:
-                start = row["t"]
-                if not ladder.in_session(start):
-                    continue
-                bars.append(Bar.build(
-                    t=start, o=row["o"], h=row["h"], l=row["l"],
-                    c=row["c"], v=row["v"] or 0.0))
-            if bars:
-                built[name] = bars
-        self._index_cache[session.isoformat()] = (key, built)
-        # A finished session is banked whole, once. Today's file is still
-        # growing, so its partial day is never written.
-        if built and self.session_finished(session):
-            try:
-                self._indices.write(session, built)
-            except OSError:
-                pass
-        return built or stored
+            built = cached[1]
+        else:
+            built = {}
+            for name, rows in ((INDEX_KSE100,
+                                index_feed.minute_bars(path, session, INDEX_KSE100)),
+                               (INDEX_KMIALLSHR,
+                                index_feed.minute_bars(path, session, INDEX_KMIALLSHR))):
+                bars: list[Bar] = []
+                for row in rows:
+                    start = row["t"]
+                    if not ladder.in_session(start):
+                        continue
+                    bars.append(Bar.build(
+                        t=start, o=row["o"], h=row["h"], l=row["l"],
+                        c=row["c"], v=row["v"] or 0.0))
+                if bars:
+                    built[name] = bars
+            self._index_cache[day] = (key, built)
+            # A finished session is banked whole, once. Today's file is still
+            # growing, so its partial day is never written.
+            if built and self.session_finished(session):
+                try:
+                    self._indices.write(session, built)
+                except OSError:
+                    pass
+        answer: dict[str, list[Bar]] = {}
+        for name in sorted(set(built) | set(stored)):
+            from_capture = built.get(name) or []
+            from_store = stored.get(name) or []
+            if len(from_store) > len(from_capture):
+                answer[name] = from_store
+                self._index_origin[(day, name)] = "datafeed"
+            elif from_capture:
+                answer[name] = from_capture
+                self._index_origin[(day, name)] = "capture"
+            elif from_store:
+                answer[name] = from_store
+                self._index_origin[(day, name)] = "datafeed"
+        return answer
 
     def _exchange_index(self, symbol: str, session: date,
                         resolution: str) -> list[Bar] | None:
@@ -2931,7 +2955,8 @@ class TapeSource:
             exchange = self._exchange_index(symbol, session, "1m")
             if exchange:
                 first, last = exchange[0], exchange[-1]
-                if self.capture_for(session) is not None:
+                origin = self._index_origin.get((session.isoformat(), symbol))
+                if origin == "capture":
                     source_line = (
                         "the exchange's own published "
                         f"{symbol} level, read from the broker feed's "

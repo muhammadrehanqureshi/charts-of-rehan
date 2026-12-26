@@ -138,6 +138,30 @@ class CatchUpTest(unittest.TestCase):
                                          "failed": []})
                 self.assertEqual(fetch.call_count, 2)
 
+    def test_a_thin_banked_index_day_is_replaced_from_the_datafeed(self):
+        rows = _rows(DAY)
+        with tempfile.TemporaryDirectory() as directory:
+            indices = Path(directory) / "indices"
+            store = IndexStore(indices)
+            minutes = expected_minutes_for(DAY)
+            thin = [_bar(moment.isoformat()) for moment in minutes[:2]]
+            store.write(DAY, {"KSE100": thin, "KMIALLSHR": thin})
+            with mock.patch.object(scstrade, "fetch_index_minutes",
+                                   return_value=rows) as fetch:
+                summary = scstrade.import_index_history(
+                    only=[DAY], indices_dir=indices, today=DATE_AFTER)
+                self.assertEqual(fetch.call_count, 2)
+                self.assertEqual([item["day"] for item in summary["written"]],
+                                 [DAY.isoformat()])
+                held = store.read(DAY)
+                self.assertEqual(len(held["KSE100"]), len(minutes))
+                self.assertEqual(len(held["KMIALLSHR"]), len(minutes))
+                again = scstrade.import_index_history(
+                    only=[DAY], indices_dir=indices, today=DATE_AFTER)
+                self.assertEqual(again, {"missing": [], "written": [],
+                                         "failed": []})
+                self.assertEqual(fetch.call_count, 2)
+
     def test_a_full_archive_fetches_nothing(self):
         with tempfile.TemporaryDirectory() as directory:
             archive = SessionArchive(Path(directory) / "archive")

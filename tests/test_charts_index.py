@@ -41,6 +41,7 @@ from charts.adapters.tape import (  # noqa: E402
 from charts.contract import Bar  # noqa: E402
 from charts.eod import EodStore  # noqa: E402
 from charts.indices import IndexStore  # noqa: E402
+from charts.resolutions import expected_minutes_for  # noqa: E402
 
 KARACHI = timezone(timedelta(hours=5), name="Asia/Karachi")
 MONDAY = date(2026, 10, 12)
@@ -287,6 +288,31 @@ class ServedIndexTest(IndexFeedCase):
                         h=166231.18, l=166231.18, c=166231.18, v=1000.0)
         IndexStore(self.tmp / "indices").write(MONDAY, {INDEX_KSE100: [bar]})
         text = " ".join(self.source().notes("KSE100", day=MONDAY))
+        self.assertIn("chart datafeed", text)
+        self.assertNotIn("EXS-FEED", text)
+
+    def test_a_complete_banked_day_supersedes_a_thin_capture(self):
+        # The capture holds only two index frames; the stored datafeed day
+        # holds every minute the session expects. The chart serves the whole
+        # day and names the datafeed, not the capture's frames.
+        self.write_captures(exs_frame("10/12/2026 10:05:34 AM", 166231.18),
+                            exs_frame("10/12/2026 10:07:34 AM", 166320.0))
+        minutes = expected_minutes_for(MONDAY)
+        bars = [Bar.build(t=moment.isoformat(), o=166000.0 + offset,
+                          h=166010.0 + offset, l=165990.0 + offset,
+                          c=166005.0 + offset, v=1000.0)
+                for offset, moment in enumerate(minutes)]
+        IndexStore(self.tmp / "indices").write(
+            MONDAY, {INDEX_KSE100: bars, "KMIALLSHR": bars})
+        later = datetime(2026, 10, 13, 11, 0, tzinfo=KARACHI)
+        source = self.source(clock=later)
+        with mock.patch("charts.adapters.tape.tape_bars.capture_path",
+                        return_value=self.capture):
+            served = source.history("KSE100", "1m", day=MONDAY)
+        self.assertEqual(len(served), len(minutes))
+        self.assertEqual(served[0].c, 166005.0)
+        self.assertEqual(served[-1].t, minutes[-1].isoformat())
+        text = " ".join(source.notes("KSE100", day=MONDAY))
         self.assertIn("chart datafeed", text)
         self.assertNotIn("EXS-FEED", text)
 

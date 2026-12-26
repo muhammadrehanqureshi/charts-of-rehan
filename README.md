@@ -157,9 +157,10 @@ with the pre-open auction folded into the first minute and the post-close
 prints dropped. The archive's manifest names the feed as the source of every
 day it holds, and prices stay as traded. The same feed carries the exchange's
 published `KSE 100` and `ALLSHR` index minutes. When an archived session has no
-recorder capture, the maintenance pass and the `indices` command fill
-`data/indices/` from that series, so the index chart stays on the exchange's
-own level instead of the labelled computed proxy.
+recorder capture, or its capture banked only part of the session's minutes,
+the maintenance pass and the `indices` command fill or replace `data/indices/`
+from that series, so the index chart shows every minute on the exchange's own
+level instead of the labelled computed proxy.
 
 The service runs the same check on startup and every 15 minutes. A session
 whose capture stopped before the close is thin against the session law, and it
