@@ -15,6 +15,12 @@ versioned separately and only moves when a client can observe a difference.
 
 **Fixed**
 
+- The index minute store now fills archived sessions that have no recorder
+  capture from the chart datafeed's own KSE100 and all-shares minutes. Before,
+  only the broker feed's EXS-FEED frames filled `data/indices/`, so the 21 to
+  24 December archives had no index file and the KSE100 chart fell back to the
+  labelled computed proxy. The missing archived days are now banked, and the
+  maintenance pass and `python -m charts.scstrade indices` fill future gaps.
 - The chart's month labels are anchored to each month's first session on the
   axis, so no month disappears between two sparse ticks. Hovering over the
   price pane now also shows the bar's date on the left of the pointer for the

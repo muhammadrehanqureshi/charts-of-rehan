@@ -155,12 +155,12 @@ def in_price_band(price: float | None) -> bool:
 
 SOURCE_INDEX = SourceInfo(
     id="exchange_index",
-    label="the exchange's own published index, read from the broker feed's "
-          "EXS-FEED frames (the real KSE100 / all-shares level)",
+    label="the exchange's own published index, banked from the broker "
+          "feed's EXS-FEED frames or the chart datafeed's index minutes",
     delay_seconds=0,
     note="the level is the exchange's own: value, session high and low and "
-         "the day's change come straight from the index frames the recorder "
-         "banked, at the minute those frames arrived",
+         "the day's change come from the published index minutes the "
+         "recorder or the chart datafeed delivered",
 )
 
 SOURCE_INDEX_PROXY = SourceInfo(
@@ -2912,20 +2912,47 @@ class TapeSource:
         return bars
 
     def notes(self, symbol: str, *, day: date | str | None = None) -> list[str]:
-        session = _as_date(day) or self.session_day()
+        session = _as_date(day)
         symbol = symbol.strip().upper()
+        if session is None:
+            session = self.session_day()
+            if (symbol in INDEX_SYMBOLS
+                    and self.capture_for(session) is None
+                    and not self._indices.has(session)):
+                # A calendar chart on a closed day draws the newest banked
+                # index session, so describe that day rather than today's
+                # empty capture.
+                banked = [date.fromisoformat(text)
+                          for text in self._indices.days()]
+                older = [item for item in banked if item <= self.today()]
+                if older:
+                    session = older[0]
         if symbol in INDEX_SYMBOLS:
             exchange = self._exchange_index(symbol, session, "1m")
             if exchange:
                 first, last = exchange[0], exchange[-1]
+                if self.capture_for(session) is not None:
+                    source_line = (
+                        "the exchange's own published "
+                        f"{symbol} level, read from the broker feed's "
+                        "EXS-FEED index frames the recorder banked")
+                    tail_line = (
+                        "the level, the session high and low and the day's "
+                        "change are the index frames' own numbers, at the "
+                        "minute each frame arrived; frames stop when the "
+                        "recorder stopped")
+                else:
+                    source_line = (
+                        f"the exchange's own published {symbol} level, "
+                        "banked from the chart datafeed's index minutes")
+                    tail_line = (
+                        "the level, the session high and low are the "
+                        "published index minutes, folded on the session "
+                        "law's own grid")
                 return [
-                    f"the exchange's own published {symbol} level, read from "
-                    f"the broker feed's EXS-FEED index frames the recorder "
-                    f"banked ({len(exchange)} minute(s), "
+                    f"{source_line} ({len(exchange)} minute(s), "
                     f"{first.t[11:16]} to {last.t[11:16]} Karachi)",
-                    "the level, the session high and low and the day's change "
-                    "are the index frames' own numbers, at the minute each "
-                    "frame arrived; frames stop when the recorder stopped",
+                    tail_line,
                     "older calendar history is an EOD-based equal-weight "
                     "proxy, not the exchange's official history",
                 ]

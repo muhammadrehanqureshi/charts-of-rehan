@@ -38,7 +38,9 @@ from src.data import index_feed  # noqa: E402
 from charts.adapters.tape import (  # noqa: E402
     INDEX_KSE100, SOURCE_INDEX, SOURCE_INDEX_PROXY, TapeSource,
 )
+from charts.contract import Bar  # noqa: E402
 from charts.eod import EodStore  # noqa: E402
+from charts.indices import IndexStore  # noqa: E402
 
 KARACHI = timezone(timedelta(hours=5), name="Asia/Karachi")
 MONDAY = date(2026, 10, 12)
@@ -279,6 +281,14 @@ class ServedIndexTest(IndexFeedCase):
         self.assertEqual(info.id, SOURCE_INDEX_PROXY.id)
         self.assertIn("no EXS-FEED index frame",
                       " ".join(source.notes("KSE100", day=MONDAY)))
+
+    def test_stored_index_minutes_are_named_as_the_datafeed_source(self):
+        bar = Bar.build(t="2026-10-12T10:05:00+05:00", o=166231.18,
+                        h=166231.18, l=166231.18, c=166231.18, v=1000.0)
+        IndexStore(self.tmp / "indices").write(MONDAY, {INDEX_KSE100: [bar]})
+        text = " ".join(self.source().notes("KSE100", day=MONDAY))
+        self.assertIn("chart datafeed", text)
+        self.assertNotIn("EXS-FEED", text)
 
     def test_the_daily_rung_chains_the_days_the_captures_hold(self):
         # Two minutes on Monday and one capture on Tuesday: a 1W or 1D fold

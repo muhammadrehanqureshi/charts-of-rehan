@@ -61,6 +61,7 @@ from charts.archive import DEFAULT_ARCHIVE_DIR, SessionArchive  # noqa: E402
 from charts.contract import Bar  # noqa: E402
 from charts.eod import decade_start  # noqa: E402
 from charts import fetch  # noqa: E402
+from charts.indices import IndexStore  # noqa: E402
 from charts.resolutions import expected_minutes_for  # noqa: E402
 from src.data import sessions as law  # noqa: E402
 
@@ -88,6 +89,18 @@ BACKOFF_SECONDS = (1.0, 2.0, 4.0)
 
 SOURCE = ("the SCS Trade chart datafeed (chart.scstrade.com/history), the "
           "venue's own traded prices and volume, one-minute grain")
+
+#: The datafeed's names for the exchange's published index minutes. The feed
+#: spells KSE100 with a space; ALLSHR is the all-shares index the service
+#: stores under its chart name KMIALLSHR.
+INDEX_FEED_SYMBOLS: dict[str, str] = {
+    "KSE100": "KSE 100",
+    "KMIALLSHR": "ALLSHR",
+}
+
+#: Short calendar windows: the datafeed returns no_data for a long index
+#: request even when every day in it is available in smaller windows.
+INDEX_FEED_WINDOW_DAYS = 4
 
 _SESSION = None
 _LOCK = threading.Lock()
@@ -165,6 +178,25 @@ def fetch_minutes(symbol: str, first: date, last: date) -> list[tuple]:
     if end <= start:
         return []
     return _fetch_window(symbol, start, end)
+
+
+def fetch_index_minutes(feed_symbol: str, first: date, last: date) -> list[tuple]:
+    """Every index minute the feed holds in a day window.
+
+    A long index range comes back as ``no_data`` even when each day in it is
+    present, so the request is made in bounded calendar windows and the rows
+    are merged by their own stamp. Nothing is invented for a missing day.
+    """
+    if last < first:
+        return []
+    merged: dict[int, tuple] = {}
+    cursor = first
+    while cursor <= last:
+        stop = min(last, cursor + timedelta(days=INDEX_FEED_WINDOW_DAYS - 1))
+        for row in fetch_minutes(feed_symbol, cursor, stop):
+            merged[int(row[0])] = row
+        cursor = stop + timedelta(days=1)
+    return [merged[stamp] for stamp in sorted(merged)]
 
 
 #: A window longer than this that does not reach its own end is split in
@@ -666,6 +698,81 @@ def import_history(symbols: list[str] | None = None, *, days: int = 20,
     }
 
 
+def import_index_history(days: int = 20, *, archive_dir: Path | str | None = None,
+                         indices_dir: Path | str | None = None,
+                         only: list[date] | None = None,
+                         today: date | None = None,
+                         progress=None) -> dict:
+    """Bank the exchange's index minutes for archived sessions that lack them.
+
+    The index store used to grow only when the recorder's capture held the
+    broker's EXS-FEED index frames. An archived session caught up from this
+    datafeed has no capture, so its official index minutes would stay missing
+    and the chart would show the labelled computed proxy instead. Fetch the
+    feed's own KSE100 and all-shares minutes for the missing archived days,
+    fold them on the session law's grid, and write each whole day once.
+    """
+    archive = SessionArchive(archive_dir or DEFAULT_ARCHIVE_DIR)
+    store = IndexStore(indices_dir)
+    if only is not None:
+        sessions = sorted({day for day in only if law.session_bands(day)})
+    else:
+        sessions = [date.fromisoformat(text)
+                    for text in sorted(archive.days())[-max(1, days):]]
+        sessions = [day for day in sessions if law.session_bands(day)]
+    floor = decade_start(today or law.now_karachi().date())
+    sessions = [day for day in sessions if day >= floor]
+    missing = [day for day in sessions if not store.has(day)]
+    if not missing:
+        return {"missing": [], "written": [], "failed": []}
+    if progress:
+        progress("missing index day(s): "
+                 + ", ".join(day.isoformat() for day in missing))
+    first, last = missing[0], missing[-1]
+    per_day: dict[date, dict[str, list[Bar]]] = {day: {} for day in missing}
+    failed: list[str] = []
+    for name, feed_symbol in INDEX_FEED_SYMBOLS.items():
+        try:
+            rows = fetch_index_minutes(feed_symbol, first, last)
+        except Exception as exc:  # noqa: BLE001 - one index is not the pass
+            failed.append(name)
+            if progress:
+                progress(f"{name}: {type(exc).__name__}: {exc}")
+            continue
+        for day in missing:
+            bars = session_bars(rows, day)
+            if bars:
+                per_day[day][name] = bars
+    written: list[dict] = []
+    for day in missing:
+        series = per_day[day]
+        if set(series) != set(INDEX_FEED_SYMBOLS):
+            failed.append(day.isoformat())
+            if progress:
+                progress(f"{day.isoformat()}: index minutes incomplete, "
+                         f"not banked")
+            continue
+        try:
+            rows_written = store.write(day, series)
+        except OSError as exc:
+            failed.append(day.isoformat())
+            if progress:
+                progress(f"{day.isoformat()}: {type(exc).__name__}: {exc}")
+            continue
+        if rows_written:
+            written.append({"day": day.isoformat(),
+                            "symbols": len(series),
+                            "bars": rows_written})
+            if progress:
+                progress(f"wrote index day {day.isoformat()}: "
+                         f"{len(series)} index(es), {rows_written} bar(s)")
+    return {
+        "missing": [day.isoformat() for day in missing],
+        "written": written,
+        "failed": failed,
+    }
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="python -m charts.scstrade",
@@ -695,6 +802,12 @@ def main(argv: list[str] | None = None) -> int:
                       help="share of the session's minutes a whole day "
                            "holds (default: 0.95)")
     mend.add_argument("--archive-dir", type=Path, default=None)
+    bank = commands.add_parser("indices", help="bank the exchange's index "
+                               "minutes for archived sessions")
+    bank.add_argument("--days", type=int, default=20,
+                      help="newest archived sessions to check (default: 20)")
+    bank.add_argument("--archive-dir", type=Path, default=None)
+    bank.add_argument("--indices-dir", type=Path, default=None)
     show = commands.add_parser("show", help="one scrip's staged minutes")
     show.add_argument("symbol")
     show.add_argument("--days", type=int, default=1)
@@ -718,6 +831,22 @@ def main(argv: list[str] | None = None) -> int:
                 print(f"{day} {len(bars)} minute(s) "
                       f"{bars[0].t[11:16]}..{bars[-1].t[11:16]}")
         return 0
+
+    if args.command == "indices":
+        try:
+            summary = import_index_history(
+                days=args.days, archive_dir=args.archive_dir,
+                indices_dir=args.indices_dir,
+                progress=lambda line: print(line, flush=True))
+        except (OSError, ValueError) as exc:
+            print(f"index import refused: {exc}", file=sys.stderr)
+            return 1
+        if not summary["missing"]:
+            print("no missing index day")
+            return 0
+        print(f"banked {len(summary['written'])} of "
+              f"{len(summary['missing'])} index day(s)")
+        return 0 if not summary["failed"] else 1
 
     if args.command == "catchup":
         try:
