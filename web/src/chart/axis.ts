@@ -79,6 +79,30 @@ export function yearStarts(realMs: ArrayLike<number>): number[] {
 }
 
 /**
+ * The bar each Karachi month opens on.
+ *
+ * The engine's ticks sit on the packed minute grid, so a month label could
+ * drift into the next month or miss November and December between two sparse
+ * ticks. Anchoring every month label to its first session keeps each month
+ * named exactly once.
+ */
+export function monthStarts(realMs: ArrayLike<number>): number[] {
+  const starts: number[] = [];
+  let month = "";
+  for (let index = 0; index < realMs.length; index += 1) {
+    const next = karachiDayText(realMs[index] ?? Number.NaN).slice(0, 7);
+    if (next.length === 0) {
+      continue;
+    }
+    if (next !== month) {
+      starts.push(index);
+      month = next;
+    }
+  }
+  return starts;
+}
+
+/**
  * Does the bar at `index` start a new Karachi date?
  *
  * True for the first bar of the series and for every bar whose predecessor

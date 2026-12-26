@@ -15,6 +15,10 @@ versioned separately and only moves when a client can observe a difference.
 
 **Fixed**
 
+- The chart's month labels are anchored to each month's first session on the
+  axis, so no month disappears between two sparse ticks. Hovering over the
+  price pane now also shows the bar's date on the left of the pointer for the
+  daily, weekly and monthly rungs, and the exact time on intraday rungs.
 - Picking a date in the session calendar now moves the chart view to that
   date instead of filtering the series to one session. Every loaded bar
   stays on the chart, the live feed keeps running, and the calendar button

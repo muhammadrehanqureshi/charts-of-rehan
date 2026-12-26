@@ -54,7 +54,8 @@ import type {
   Resolution,
 } from "../api/types";
 import {
-  axisSpanRank, karachiDayText, karachiYearText, opensDay, yearStarts,
+  axisSpanRank, karachiDayText, karachiYearText, monthStarts, opensDay,
+  yearStarts,
 } from "../chart/axis";
 import {
   measureBetween,
@@ -561,6 +562,59 @@ function paintYearAxis(
   context.restore();
 }
 
+/** The month labels, anchored to each month's first Karachi session. */
+function paintMonthAxis(
+  context: CanvasRenderingContext2D,
+  chart: IChartApi,
+  realTimes: readonly number[],
+  cssWidth: number,
+  cssHeight: number,
+  spanDays: number,
+): void {
+  if (axisSpanRank(spanDays) !== "month" || realTimes.length === 0) {
+    return;
+  }
+  const scale = chart.timeScale();
+  const range = scale.getVisibleLogicalRange();
+  const axisHeight = Math.max(0, scale.height());
+  if (range === null || axisHeight <= 0) {
+    return;
+  }
+  const starts = monthStarts(realTimes);
+  if (starts.length === 0) {
+    return;
+  }
+  context.save();
+  context.font = "11px 'Trebuchet MS', 'Segoe UI', Verdana, sans-serif";
+  context.textAlign = "center";
+  context.textBaseline = "middle";
+  context.fillStyle = "#d1d4dc";
+  const mid = Math.max(0, cssHeight - axisHeight) + axisHeight / 2;
+  let lastRight = Number.NEGATIVE_INFINITY;
+  for (const index of starts) {
+    if (index < range.from - 0.5 || index > range.to + 0.5) {
+      continue;
+    }
+    const x = scale.logicalToCoordinate(index as Logical);
+    if (x === null || x < 0 || x > cssWidth) {
+      continue;
+    }
+    const moment = new Date(realTimes[index] ?? Number.NaN);
+    if (Number.isNaN(moment.getTime())) {
+      continue;
+    }
+    const label = karachiMonth.format(moment);
+    const half = context.measureText(label).width / 2;
+    if (x - half < lastRight + 10) {
+      continue;
+    }
+    lastRight = x + half;
+    const textX = Math.min(x, Math.max(half + 2, cssWidth - half - 2));
+    context.fillText(label, textX, mid);
+  }
+  context.restore();
+}
+
 /** decimals the tape's own closes use, so the axis is exact. */
 function decimalsFrom(values: readonly number[]): number {
   let best = 0;
@@ -651,6 +705,8 @@ export function ChartCanvas(props: ChartCanvasProps) {
   const legend = useRef<HTMLDivElement | null>(null);
   /** The price tag that follows the pointer across the price pane. */
   const priceTip = useRef<HTMLDivElement | null>(null);
+  /** The bar's date or time, mirrored on the left of the pointer. */
+  const timeTip = useRef<HTMLDivElement | null>(null);
   /** The overlay layer the study panes' own legends are written into. */
   const studyLayer = useRef<HTMLDivElement | null>(null);
   /**
@@ -708,8 +764,6 @@ export function ChartCanvas(props: ChartCanvasProps) {
   const timeMap = useRef<ChartTimeMap>({ chartSec: [], realMs: [] });
   /** The real span the visible axis covers, which picks the label rank. */
   const axisSpanDays = useRef(0);
-  /** The last rank label printed, so a year or month is named once. */
-  const axisRankKey = useRef("");
 
   const setAxisSpan = (fromMs: number, toMs: number): void => {
     const span = Math.abs(toMs - fromMs) / 86_400_000;
@@ -717,56 +771,9 @@ export function ChartCanvas(props: ChartCanvasProps) {
       return;
     }
     axisSpanDays.current = span;
-    axisRankKey.current = "";
   };
 
   const showSeconds = resolution === "1s" || resolution === "10s";
-
-  /**
-   * TV's tick marks and axis: the Karachi clock, whatever the viewer's PC.
-   *
-   * A day's date is painted by paintDayAxis on the bar that opens it. The
-   * engine's ticks cannot place that date: its clock is the packed slot grid,
-   * so a tick could name a day well inside its session, name the same day
-   * twice, or skip the newest session entirely.
-   */
-  const tickLabel = useMemo(() => {
-    return (time: Time): string => {
-      const sec = Number(time);
-      const map = timeMap.current;
-      const moment = momentForChart(map, sec);
-      if (Number.isNaN(moment.getTime())) {
-        return "";
-      }
-      // The engine ranks ticks from presentation time, which is only minutes
-      // long even when the packed series covers a decade. The real span of
-      // the visible history decides the rank: years for a decade, months for
-      // a year, days for the captured month.
-      const rank = axisSpanRank(axisSpanDays.current);
-      if (rank === "year") {
-        // A decade's years are painted on the drawing overlay instead, each
-        // one on the session the year opens on: the engine's ticks sit on a
-        // fixed minute grid whose phase drifts against the calendar, so the
-        // year it asked for landed weeks or months into the year and the gaps
-        // between labels stopped matching. See paintYearAxis.
-        return "";
-      }
-      if (rank === "month") {
-        const label = karachiMonth.format(moment);
-        if (label === axisRankKey.current) {
-          return "";
-        }
-        axisRankKey.current = label;
-        return label;
-      }
-      // A day's date is painted on the bar that opens it, by paintDayAxis.
-      // The engine's ticks sit on the packed minute grid, which drifts against
-      // the calendar: a tick could name a day 50 px into its session, name the
-      // same day twice, and leave the newest session unnamed. That pad has no
-      // text of its own, so the session opens keep the only day labels.
-      return "";
-    };
-  }, []);
 
   /** The indicator plan: the chart engine rebuilds when the plan changes. */
   const indicatorsKey = useMemo(
@@ -868,8 +875,10 @@ export function ChartCanvas(props: ChartCanvasProps) {
         // would invent a trading time the exchange never had.
         timeVisible: !isCalendarRung(resolution),
         secondsVisible: showSeconds,
-        tickMarkFormatter:
-          (time: Time) => tickLabel(time),
+        // Every axis date is painted on the overlay at its own session start
+        // (days, months and years), so the engine's minute-grid ticks stay
+        // blank and cannot skip a month or land inside the wrong one.
+        tickMarkFormatter: () => "",
       },
       localization: {
         // No chart-wide priceFormatter here: the engine prefers it over every
@@ -1623,8 +1632,10 @@ export function ChartCanvas(props: ChartCanvasProps) {
       paintLive(context, state.chart, state.candles, frame, drag, positions,
         bars);
     }
-    // Last, so the decade's year labels are never hidden under a drawing.
+    // Last, so the axis dates are never hidden under a drawing.
     paintDayAxis(context, state.chart, state.realTimes, cssWidth, cssHeight,
+      axisSpanDays.current);
+    paintMonthAxis(context, state.chart, state.realTimes, cssWidth, cssHeight,
       axisSpanDays.current);
     paintYearAxis(context, state.chart, state.realTimes, cssWidth, cssHeight,
       axisSpanDays.current);
@@ -1811,22 +1822,63 @@ export function ChartCanvas(props: ChartCanvasProps) {
     const y = event.clientY - rect.top;
     // The price at the pointer's own height: read from the candle scale so
     // the tag names the exact price under the cursor, not only a bar's close.
+    // The hovered bar's date or time sits on the other side of the cursor.
     const tip = priceTip.current;
-    if (tip !== null) {
+    const stampTip = timeTip.current;
+    if (tip !== null || stampTip !== null) {
       const pane = state.chart.panes()[0];
       const paneHeight = pane === undefined ? rect.height : pane.getHeight();
       const price = y >= 0 && y <= paneHeight
         ? state.candles.coordinateToPrice(y) : null;
-      if (price === null || !Number.isFinite(price) || x < 0
-          || x > rect.width) {
-        tip.hidden = true;
+      const valid = price !== null && Number.isFinite(price)
+        && x >= 0 && x <= rect.width;
+      if (!valid) {
+        if (tip !== null) {
+          tip.hidden = true;
+        }
+        if (stampTip !== null) {
+          stampTip.hidden = true;
+        }
       } else {
-        tip.textContent = formatPrice(price, 2);
-        const width = tip.offsetWidth;
-        const left = x + 14 + width > rect.width ? x - 14 - width : x + 14;
-        tip.style.transform =
-          `translate(${Math.round(left)}px, ${Math.round(y)}px) translateY(-50%)`;
-        tip.hidden = false;
+        if (tip !== null) {
+          tip.textContent = formatPrice(price, 2);
+          tip.hidden = false;
+          const width = tip.offsetWidth;
+          const left = x + 14 + width > rect.width ? x - 14 - width : x + 14;
+          tip.style.transform =
+            `translate(${Math.round(left)}px, ${Math.round(y)}px) translateY(-50%)`;
+        }
+        if (stampTip !== null) {
+          let label = "";
+          if (state.realTimes.length > 0) {
+            const logical = state.chart.timeScale().coordinateToLogical(x);
+            if (logical !== null) {
+              const index = Math.max(0, Math.min(state.realTimes.length - 1,
+                Math.round(Number(logical))));
+              const realMs = state.realTimes[index];
+              if (realMs !== undefined && Number.isFinite(realMs)) {
+                const moment = new Date(realMs);
+                if (!Number.isNaN(moment.getTime())) {
+                  label = isCalendarRung(resolution)
+                    ? resolution === "1M"
+                      ? karachiMonth.format(moment)
+                      : karachiDayYear.format(moment)
+                    : karachiClock.format(moment);
+                }
+              }
+            }
+          }
+          if (label.length === 0) {
+            stampTip.hidden = true;
+          } else {
+            stampTip.textContent = label;
+            stampTip.hidden = false;
+            const width = stampTip.offsetWidth;
+            const left = x - 14 - width >= 4 ? x - 14 - width : x + 14;
+            stampTip.style.transform =
+              `translate(${Math.round(left)}px, ${Math.round(y)}px) translateY(-50%)`;
+          }
+        }
       }
     }
     if (drawingActive || editRef.current !== null) {
@@ -1981,6 +2033,9 @@ export function ChartCanvas(props: ChartCanvasProps) {
         if (priceTip.current !== null) {
           priceTip.current.hidden = true;
         }
+        if (timeTip.current !== null) {
+          timeTip.current.hidden = true;
+        }
       }}
     >
       <div
@@ -2003,6 +2058,8 @@ export function ChartCanvas(props: ChartCanvasProps) {
       <div className="tv-legend" ref={legend} aria-live="off" />
       {/* The price at the pointer's own point, right beside the cursor. */}
       <div className="tv-price-tip" ref={priceTip} hidden aria-hidden="true" />
+      {/* The hovered bar's date or time, on the left of the cursor. */}
+      <div className="tv-time-tip" ref={timeTip} hidden aria-hidden="true" />
       {/* Each study pane names itself at its own top-left. */}
       <div className="tv-studies" ref={studyLayer} aria-hidden="true" />
       {/* The drawing overlay: interactive only while a tool is picked, so

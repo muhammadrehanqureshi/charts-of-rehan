@@ -7551,9 +7551,10 @@ body,
   height: 11px;
 }
 
-/* The price at the pointer: a small tag that rides just right of the cursor
- * while the pointer is over the price pane. */
-.tv-price-tip {
+/* The readouts at the pointer: the price rides right of the cursor and the
+ * bar's date or time rides left, while the pointer is over the price pane. */
+.tv-price-tip,
+.tv-time-tip {
   position: absolute;
   top: 0;
   left: 0;
@@ -7573,7 +7574,8 @@ body,
   box-shadow: 0 2px 6px rgba(0, 0, 0, 0.45);
 }
 
-.tv-price-tip[hidden] {
+.tv-price-tip[hidden],
+.tv-time-tip[hidden] {
   display: none;
 }
 
