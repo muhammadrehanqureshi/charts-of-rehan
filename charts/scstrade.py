@@ -698,6 +698,29 @@ def import_history(symbols: list[str] | None = None, *, days: int = 20,
     }
 
 
+def _index_day_incomplete(store: IndexStore, day: date) -> bool:
+    """True when the day is not stored whole for both published indexes.
+
+    A recorder that started late or stopped early banked only the minutes its
+    frames covered. The datafeed holds almost every minute of the session, so
+    a day below the whole-session share is filled again and replaced whole;
+    a day at or above it stays as banked, even when the feed itself has a
+    minute hole.
+    """
+    expected = len(expected_minutes_for(day))
+    if not expected:
+        return False
+    try:
+        held = store.read(day)
+    except (OSError, ValueError):
+        return True
+    if not held:
+        return True
+    floor = expected * WHOLE_SESSION_SHARE
+    return any(len(held.get(name, [])) < floor
+               for name in INDEX_FEED_SYMBOLS)
+
+
 def import_index_history(days: int = 20, *, archive_dir: Path | str | None = None,
                          indices_dir: Path | str | None = None,
                          only: list[date] | None = None,
@@ -708,8 +731,9 @@ def import_index_history(days: int = 20, *, archive_dir: Path | str | None = Non
     The index store used to grow only when the recorder's capture held the
     broker's EXS-FEED index frames. An archived session caught up from this
     datafeed has no capture, so its official index minutes would stay missing
-    and the chart would show the labelled computed proxy instead. Fetch the
-    feed's own KSE100 and all-shares minutes for the missing archived days,
+    and the chart would show the labelled computed proxy instead. A capture
+    can also bank a thin day when its frames stop early. Fetch the feed's own
+    KSE100 and all-shares minutes for every missing or thin archived day,
     fold them on the session law's grid, and write each whole day once.
     """
     archive = SessionArchive(archive_dir or DEFAULT_ARCHIVE_DIR)
@@ -722,11 +746,11 @@ def import_index_history(days: int = 20, *, archive_dir: Path | str | None = Non
         sessions = [day for day in sessions if law.session_bands(day)]
     floor = decade_start(today or law.now_karachi().date())
     sessions = [day for day in sessions if day >= floor]
-    missing = [day for day in sessions if not store.has(day)]
+    missing = [day for day in sessions if _index_day_incomplete(store, day)]
     if not missing:
         return {"missing": [], "written": [], "failed": []}
     if progress:
-        progress("missing index day(s): "
+        progress("missing or thin index day(s): "
                  + ", ".join(day.isoformat() for day in missing))
     first, last = missing[0], missing[-1]
     per_day: dict[date, dict[str, list[Bar]]] = {day: {} for day in missing}
@@ -753,7 +777,18 @@ def import_index_history(days: int = 20, *, archive_dir: Path | str | None = Non
                          f"not banked")
             continue
         try:
-            rows_written = store.write(day, series)
+            if store.has(day):
+                held = store.read(day)
+                if (sum(len(bars) for bars in series.values())
+                        <= sum(len(bars) for bars in held.values())):
+                    failed.append(day.isoformat())
+                    if progress:
+                        progress(f"{day.isoformat()}: the feed holds no more "
+                                 f"minutes than the stored day, kept as is")
+                    continue
+                rows_written = store.replace(day, series)
+            else:
+                rows_written = store.write(day, series)
         except OSError as exc:
             failed.append(day.isoformat())
             if progress:

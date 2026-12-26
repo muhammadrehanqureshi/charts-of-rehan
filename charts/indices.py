@@ -13,9 +13,10 @@ Layout::
     data/indices/2026-10-30.ndjson    one line per index minute
 
 A row carries the same fields as a bar plus the index name. A day is written
-once, whole, and never edited: a partial day is not a day, so banking happens
-only for a finished session. ``data/`` is gitignored; compressed backups of the
-durable stores live in ``data-backup/``.
+once, whole, and never edited in place: banking happens only for a finished
+session, and a day that holds only part of the session's minutes may be
+replaced whole by the complete chart datafeed day. ``data/`` is gitignored;
+compressed backups of the durable stores live in ``data-backup/``.
 """
 
 from __future__ import annotations
@@ -85,6 +86,21 @@ class IndexStore:
         path = self.day_path(day)
         if path.exists():
             return 0
+        return self._store(day, series)
+
+    def replace(self, day: date | str, series: dict[str, list[Bar]]) -> int:
+        """Replace a thin stored day with the complete day, whole.
+
+        The recorder's index frames can stop with the recorder, leaving a day
+        with only part of its minutes. The chart datafeed holds every minute
+        of that session, so its complete day takes the stored day's place in
+        one whole write rather than a row-by-row edit.
+        """
+        return self._store(day, series)
+
+    def _store(self, day: date | str, series: dict[str, list[Bar]]) -> int:
+        """Write one whole day atomically. Returns rows written, 0 if empty."""
+        path = self.day_path(day)
         rows: list[str] = []
         for symbol in sorted(series):
             for bar in series[symbol]:
