@@ -84,13 +84,14 @@ python -m charts --source tape --sessions       # list chartable sessions
 
 ### Where the data lives
 
-Five local, gitignored stores make the charts readable when the exchange is
+Six local, gitignored stores make the charts readable when the exchange is
 closed:
 
 | Path | Holds |
 |---|---|
 | `data/feed_capture/capture_YYYYMMDD.ndjson` | the live read-only recorder's tape, banked while the market trades |
 | `data/archive/YYYY-MM-DD/` | one finished intraday session, symbol by symbol, with its capture's SHA-256 in the manifest |
+| `data/indices/YYYY-MM-DD.ndjson` | the exchange's published KSE100 and all-shares index minutes for one finished session |
 | `data/eod/YYYY-MM-DD.ndjson` | the whole market's daily row for one session; the store keeps a rolling ten-year window |
 | `data/universe/kmiall-members.json` | the exchange's KMIALLSHR membership, refreshed weekly so the catalogue lists the 297 scrips rather than the day table's bonds and futures |
 | `data/deep/<rung>/<SYMBOL>.ndjson` | years of coarse bars (5m, 15m, 1h) behind the minute archive, read together with it |
@@ -147,12 +148,18 @@ python -m charts.scstrade catchup --days 20     # bank finished sessions the
                                                 # archive is missing
 python -m charts.scstrade repair --days 30      # re-bank a session the
                                                 # recorder only part saw
+python -m charts.scstrade indices --days 20     # bank index minutes for
+                                                # archived days that lack them
 ```
 
 Each imported session is written whole, on the session law's own minute grid,
 with the pre-open auction folded into the first minute and the post-close
 prints dropped. The archive's manifest names the feed as the source of every
-day it holds, and prices stay as traded.
+day it holds, and prices stay as traded. The same feed carries the exchange's
+published `KSE 100` and `ALLSHR` index minutes. When an archived session has no
+recorder capture, the maintenance pass and the `indices` command fill
+`data/indices/` from that series, so the index chart stays on the exchange's
+own level instead of the labelled computed proxy.
 
 The service runs the same check on startup and every 15 minutes. A session
 whose capture stopped before the close is thin against the session law, and it

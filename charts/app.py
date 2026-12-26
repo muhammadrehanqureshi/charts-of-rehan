@@ -564,6 +564,19 @@ def _repair_session(source, today, logger) -> None:
                     LOGGER.info("archive catch-up: banked %s, %s scrip(s), "
                                 "%s bar(s)", item["day"], item["symbols"],
                                 item["bars"])
+        try:
+            index_summary = scstrade.import_index_history(
+                days=REPAIR_WINDOW_SESSIONS,
+                archive_dir=source.archive.root,
+                indices_dir=source._indices.root,
+                progress=LOGGER.info)
+        except Exception as exc:  # noqa: BLE001 - logged, never fatal
+            LOGGER.warning("index bank: %s: %s", type(exc).__name__, exc)
+        else:
+            for item in index_summary["written"]:
+                LOGGER.info("index bank: wrote %s, %s index(es), "
+                            "%s bar(s)", item["day"], item["symbols"],
+                            item["bars"])
 
     _REPAIR_THREAD = threading.Thread(target=run, daemon=True,
                                       name="session-repair")

@@ -15,6 +15,7 @@ sys.path.insert(0, str(ROOT))
 from charts import scstrade  # noqa: E402
 from charts.archive import SessionArchive  # noqa: E402
 from charts.contract import Bar  # noqa: E402
+from charts.indices import IndexStore  # noqa: E402
 from charts.resolutions import expected_minutes_for  # noqa: E402
 
 DAY = date(2026, 12, 7)
@@ -115,6 +116,27 @@ class CatchUpTest(unittest.TestCase):
             fetch.assert_called_once_with("PRL", first, last)
             self.assertEqual(len(archive.read(last, "PRL")),
                              len(expected_minutes_for(last)))
+
+    def test_missing_index_day_is_banked_from_the_datafeed(self):
+        rows = _rows(DAY)
+        with tempfile.TemporaryDirectory() as directory:
+            indices = Path(directory) / "indices"
+            with mock.patch.object(scstrade, "fetch_index_minutes",
+                                   return_value=rows) as fetch:
+                summary = scstrade.import_index_history(
+                    only=[DAY], indices_dir=indices, today=DATE_AFTER)
+                self.assertEqual([item["day"] for item in summary["written"]],
+                                 [DAY.isoformat()])
+                self.assertEqual(fetch.call_count, 2)
+                held = IndexStore(indices).read(DAY)
+                self.assertEqual(set(held), {"KSE100", "KMIALLSHR"})
+                self.assertEqual(len(held["KSE100"]),
+                                 len(expected_minutes_for(DAY)))
+                again = scstrade.import_index_history(
+                    only=[DAY], indices_dir=indices, today=DATE_AFTER)
+                self.assertEqual(again, {"missing": [], "written": [],
+                                         "failed": []})
+                self.assertEqual(fetch.call_count, 2)
 
     def test_a_full_archive_fetches_nothing(self):
         with tempfile.TemporaryDirectory() as directory:
