@@ -13,6 +13,14 @@ versioned separately and only moves when a client can observe a difference.
   BSL / SSL mapping and sweep marks, equal-high/low pools, and FVG / iFVG
   zones with the script's thresholds, colours and counts in its settings.
 
+**Fixed**
+
+- Picking a date in the session calendar now moves the chart view to that
+  date instead of filtering the series to one session. Every loaded bar
+  stays on the chart, the live feed keeps running, and the calendar button
+  names the date the viewport is showing; "Latest session" returns to the
+  newest bars.
+
 **Changed**
 
 - The `data-backup/` snapshots now include the 2026-12-21 to 2026-12-24

@@ -284,7 +284,10 @@ export function App() {
   const [symbol, setSymbol] = useState(
     () => initial.symbol.length > 0 ? initial.symbol : readLastSymbol(),
   );
-  const [day, setDay] = useState(JUST_LIVE);
+  // The chart always loads its full series. The calendar only chooses the
+  // date the viewport jumps to, so one pick cannot remove the other bars.
+  const day = JUST_LIVE;
+  const [focus, setFocus] = useState({ day: "", nonce: 0 });
   const [resolution, setResolution] = useState<Resolution>("1m");
   const [resolutions, setResolutions] =
     useState<readonly Resolution[]>(FALLBACK_RESOLUTIONS);
@@ -668,15 +671,15 @@ export function App() {
   }, [day]);
 
   const chooseDay = useCallback((next: string) => {
-    setDay(next);
-    // A day the daily store alone holds has no minute tape behind it. Open
-    // it on the daily rung instead of asking for a minute session that does
-    // not exist, so every day on the ten-year calendar is really selectable.
+    // A day the daily store alone holds has no minute tape behind it. Move
+    // the chart to the daily rung so that date exists in the loaded series;
+    // the series itself stays whole in either case.
     const row = sessions.find((item) => item.day === next);
     if (row?.eod === true && !isCalendarRung(resolution)) {
       setResolution("1D");
     }
-    window.location.hash = next.length > 0 ? `${symbol}/${next}` : symbol;
+    setFocus((current) => ({ day: next, nonce: current.nonce + 1 }));
+    window.location.hash = symbol;
   }, [symbol, sessions, resolution]);
 
 
@@ -710,7 +713,7 @@ export function App() {
         onDay={chooseDay}
         sessions={sessions}
         today={today}
-        drawnDay={session?.day ?? day}
+        drawnDay={focus.day.length > 0 ? focus.day : (session?.day ?? day)}
         onRefresh={feed.refresh}
         busy={feed.status === "loading"}
         indicatorsOpen={indicatorsOpen}
@@ -754,6 +757,8 @@ export function App() {
             gaps={feed.meta.gaps}
             resolution={resolution}
             viewKey={`${symbol}|${day}|${resolution}`}
+            focusDay={focus.day}
+            focusNonce={focus.nonce}
             version={feed.version}
             volumeAvailable={session?.volume_available ?? false}
             sessionLabel={sessionLabel}

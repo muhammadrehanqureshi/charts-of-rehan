@@ -54,7 +54,7 @@ import type {
   Resolution,
 } from "../api/types";
 import {
-  axisSpanRank, karachiYearText, opensDay, yearStarts,
+  axisSpanRank, karachiDayText, karachiYearText, opensDay, yearStarts,
 } from "../chart/axis";
 import {
   measureBetween,
@@ -137,6 +137,46 @@ const MIN_BAR_PX = 14;
 function slotsFor(width: number, bars: number): number {
   const fits = Math.round(Math.max(MIN_WIDTH, width) / MIN_BAR_PX);
   return Math.max(bars, fits);
+}
+
+/**
+ * The bar a calendar day points at in the loaded series.
+ *
+ * Exact day bars answer with their first bar. A weekly or monthly bar, or a
+ * day the scrip did not trade, answers with the bar that covers that date or
+ * the one just before it. -1 means the date is outside the loaded series.
+ */
+function indexForFocusDay(
+  realTimes: readonly number[],
+  day: string,
+): number {
+  if (day.length === 0 || realTimes.length === 0) {
+    return -1;
+  }
+  const start = Date.parse(`${day}T00:00:00+05:00`);
+  if (!Number.isFinite(start)) {
+    return -1;
+  }
+  const firstDay = karachiDayText(realTimes[0] ?? Number.NaN);
+  const lastDay = karachiDayText(realTimes[realTimes.length - 1] ?? Number.NaN);
+  if (day < firstDay || day > lastDay) {
+    return -1;
+  }
+  const end = start + 86_400_000;
+  let lo = 0;
+  let hi = realTimes.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if ((realTimes[mid] ?? Number.POSITIVE_INFINITY) < start) {
+      lo = mid + 1;
+    } else {
+      hi = mid;
+    }
+  }
+  if (lo < realTimes.length && (realTimes[lo] ?? Number.POSITIVE_INFINITY) < end) {
+    return lo;
+  }
+  return Math.max(0, Math.min(realTimes.length - 1, lo - 1));
 }
 
 /**
@@ -236,6 +276,10 @@ export interface ChartCanvasProps {
   readonly resolution: Resolution;
   /** Symbol, session and timeframe: a new value means a new chart. */
   readonly viewKey: string;
+  /** A calendar day to bring into view, or "" for the newest bars. */
+  readonly focusDay?: string;
+  /** Bumped on every calendar pick so the same day jumps again. */
+  readonly focusNonce?: number;
   readonly version: number;
   readonly volumeAvailable: boolean;
   /**
@@ -629,6 +673,12 @@ export function ChartCanvas(props: ChartCanvasProps) {
   const fitToken = useRef(0);
   /** True once the reader pans, zooms or drags: no fit after that. */
   const zoomed = useRef(false);
+  /** The calendar jump waiting for its bars, and the last one already shown. */
+  const focusDayRef = useRef(props.focusDay ?? "");
+  focusDayRef.current = props.focusDay ?? "";
+  const focusNonceRef = useRef(props.focusNonce ?? 0);
+  focusNonceRef.current = props.focusNonce ?? 0;
+  const appliedFocus = useRef(focusNonceRef.current);
 
   /** The drawing overlay: its canvas, the capture in progress and one
    * batched repaint, so a pointer move costs one frame, not a render. */
@@ -744,6 +794,10 @@ export function ChartCanvas(props: ChartCanvasProps) {
     if (!sameView) {
       fitPending.current = true;
     }
+    // A rebuilt or new chart reopens on the same calendar date when one is
+    // still selected, so the jump survives a timeframe or study change.
+    appliedFocus.current = focusDayRef.current.length > 0
+      ? -1 : focusNonceRef.current;
     const tokens = { ...TV_DARK_THEME };
     if (appearance !== undefined) {
       // The volume bars wear the candles' own colours at TV's muted alpha.
@@ -1367,12 +1421,90 @@ export function ChartCanvas(props: ChartCanvasProps) {
       requestAnimationFrame(apply);
     }
     refreshHistoryEdge.current?.();
+    applyPendingFocus();
+  }
+
+  /**
+   * Bring a selected calendar date into view without changing the series.
+   *
+   * The current visible bar count is kept, so the jump scrolls the chart
+   * instead of zooming away the surrounding history. "Latest" restores the
+   * normal opening window and lets the live chart follow new bars again.
+   */
+  function applyPendingFocus(): void {
+    const state = engine.current;
+    if (state === null) {
+      return;
+    }
+    const nonce = focusNonceRef.current;
+    if (nonce <= appliedFocus.current) {
+      return;
+    }
+    const day = focusDayRef.current;
+    if (day.length === 0) {
+      appliedFocus.current = nonce;
+      if (state.realTimes.length === 0) {
+        return;
+      }
+      zoomed.current = false;
+      fitPending.current = true;
+      fitCount.current = 0;
+      paintData();
+      return;
+    }
+    if (state.realTimes.length === 0) {
+      return;
+    }
+    const target = indexForFocusDay(state.realTimes, day);
+    if (target < 0) {
+      return;
+    }
+    appliedFocus.current = nonce;
+    const timeScale = state.chart.timeScale();
+    const current = timeScale.getVisibleLogicalRange();
+    const total = state.realTimes.length;
+    const fullWidth = total + 1 + RIGHT_OFFSET_BARS;
+    // A chart already showing its whole loaded series has no room to scroll
+    // into the date, so it opens a readable window around it instead. A
+    // reader's own zoom is preserved.
+    const width = current !== null && current.to > current.from
+      ? (current.to - current.from >= fullWidth * 0.9
+        ? WINDOW_BARS + 1 + RIGHT_OFFSET_BARS
+        : current.to - current.from)
+      : WINDOW_BARS + 1 + RIGHT_OFFSET_BARS;
+    const span = Math.max(12, width);
+    const minFrom = -1;
+    const maxTo = total + RIGHT_OFFSET_BARS;
+    let from = target - span / 2;
+    let to = from + span;
+    if (from < minFrom) {
+      from = minFrom;
+      to = from + span;
+    }
+    if (to > maxTo) {
+      to = maxTo;
+      from = Math.max(minFrom, to - span);
+    }
+    // Cancel the opening fit scheduled for this paint: the selected date is
+    // the window the reader asked for.
+    fitToken.current += 1;
+    fitPending.current = false;
+    fitKey.current = viewKey;
+    zoomed.current = true;
+    timeScale.setVisibleLogicalRange({ from, to });
+    scheduleOverlayPaint();
+    refreshHistoryEdge.current?.();
   }
 
   useEffect(() => {
     paintData();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [version]);
+
+  useEffect(() => {
+    applyPendingFocus();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [props.focusDay, props.focusNonce]);
 
   const hasBars = series.length > 0;
   const activeTool = tool ?? "cursor";
