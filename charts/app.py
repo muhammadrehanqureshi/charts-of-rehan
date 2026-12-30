@@ -206,7 +206,7 @@ EOD_CATCHUP_DAYS = 20
 #: Sessions a repair pass re-checks for a capture that stopped before the
 #: close. A day that is whole is never rewritten, so a wider window costs a
 #: few file reads and no network read at all.
-REPAIR_WINDOW_SESSIONS = 5
+REPAIR_WINDOW_SESSIONS = 30
 #: Finished sessions a catch-up pass looks back through for a day the
 #: archive never received (for example while the machine was off).
 ARCHIVE_CATCHUP_SESSIONS = 20
@@ -354,10 +354,6 @@ def _roll_eod_window(source: TapeSource, logger: logging.Logger) -> str:
     # before membership refresh, index banking, sweep or older catch-up rows:
     # the closing price is the priority and the website shows it as soon as
     # the exchange publishes it.
-    phase = sessions.law.market_phase(now)
-    session_running = phase in (sessions.law.MarketPhase.OPEN,
-                                sessions.law.MarketPhase.WARMUP,
-                                sessions.law.MarketPhase.BREAK)
     finished_day = sessions.law.last_finished_trading_day(now)
     gather_through = today if sessions.law.session_finished(now) \
         else today - timedelta(days=1)
@@ -394,16 +390,11 @@ def _roll_eod_window(source: TapeSource, logger: logging.Logger) -> str:
     except Exception as exc:  # noqa: BLE001 - logged, never fatal
         logger.warning("index store: %s: %s", type(exc).__name__, exc)
 
-    # The portal keeps the current session's intraday prints only, so after
-    # the close is the last moment a whole day can be banked with its opening
-    # auction and every minute the recorder missed. One sweep per session, in
-    # its own thread: the maintenance cadence must never wait on hundreds of
-    # paced reads.
+    # Repair and catch-up read finished days from the datafeed, so they may
+    # run while today's session is still trading without touching it. The
+    # portal print sweep is kept as a fallback when the datafeed cannot bank
+    # the newest finished day before the next open.
     if finished_day is not None:
-        if not session_running:
-            _sweep_session_prints(source, finished_day, logger)
-        # Repair and catch-up read finished days from the datafeed, so they
-        # may run while today's session is still trading without touching it.
         _repair_session(source, finished_day, logger)
 
     # Older gaps are caught up last; the newest finished day is never left
@@ -421,77 +412,22 @@ def _roll_eod_window(source: TapeSource, logger: logging.Logger) -> str:
     return ""
 
 
-#: Sessions this process has already swept or tried to sweep.
-_SWEPT_SESSIONS: set[str] = set()
 #: Sessions this process has already repaired or tried to repair.
 _REPAIRED_SESSIONS: set[str] = set()
 #: Missing-session sets this process has already tried to bank.
 _CAUGHT_SESSIONS: set[tuple[str, ...]] = set()
-#: The sweep thread of this process, so the repair pass can wait for it.
-_SWEEP_THREAD: threading.Thread | None = None
 #: The repair/catch-up thread of this process, so passes cannot overlap.
 _REPAIR_THREAD: threading.Thread | None = None
 
 
-def _sweep_session_prints(source, today, logger) -> None:
-    """Bank one finished session from the exchange's own intraday prints.
-
-    The exchange's print series cannot be read after the next open, so this
-    is a one-shot pass: it runs once per session, in the background, in its
-    own thread.
-
-    The session it banks is the newest *finished trading session*, not the
-    calendar day. On a Saturday, a holiday or a pre-open morning the venue
-    still holds the previous session's prints, and that is exactly the
-    session a reader opens the chart to see. It is also banked when the
-    recorder has no capture for that session: a day the machine was off is
-    the case this pass exists for, and the venue's own series is the only
-    copy of it left. A day already banked from the print series is left
-    alone, so a restart after the close does not repeat a whole sweep.
-    """
-    from charts import psx_intraday
-
-    day = today
-    while not sessions.law.is_trading_day(day):
-        day -= timedelta(days=1)
-        if (today - day).days > 14:
-            return  # a fortnight of holidays: nothing to bank, and no loop
-    stamp = day.isoformat()
-    if stamp in _SWEPT_SESSIONS:
-        return
-    try:
-        manifest = source.archive.manifest(day) or {}
-    except Exception:  # noqa: BLE001 - an unreadable archive means "sweep it"
-        manifest = {}
-    if manifest.get("source") == psx_intraday.SOURCE:
-        _SWEPT_SESSIONS.add(stamp)
-        return
-    _SWEPT_SESSIONS.add(stamp)
-
-    def run():
-        try:
-            summary = psx_intraday.sweep(day)
-            LOGGER.info("intraday sweep %s: %s", stamp, summary)
-        except Exception as exc:  # noqa: BLE001 - logged, never fatal
-            LOGGER.warning("intraday sweep %s: %s: %s", stamp,
-                           type(exc).__name__, exc)
-
-    global _SWEEP_THREAD
-    _SWEEP_THREAD = threading.Thread(target=run, daemon=True,
-                                     name="intraday-sweep")
-    _SWEEP_THREAD.start()
-
-
 def _repair_session(source, today, logger) -> None:
-    """Re-bank a partly captured session and any finished session missing.
+    """Re-bank thin or print-only days, missing days, and missing scrips.
 
-    The sweep above banks the newest finished day from the venue portal.
-    This pass covers the two cases the portal cannot: a day the recorder
-    only partly captured (thin against the session law), and a day that
-    never reached the archive because the machine was off. The datafeed's
-    whole series is the copy both are rebuilt from; a day that is already
-    whole or a window with nothing missing fetches nothing. It runs in its
-    own thread once per finished day / missing set: the maintenance cadence
+    The chart datafeed is preferred because it holds carried zero-volume
+    minutes, so quiet scrips keep their full minute grid. The portal print
+    series is used only as a fallback when the newest finished day still has
+    no archive after the datafeed pass. Each pass runs in its own background
+    thread once per finished day or missing set: the maintenance cadence
     never waits on a whole universe of paced reads.
     """
     if not isinstance(source, TapeSource):
@@ -530,17 +466,14 @@ def _repair_session(source, today, logger) -> None:
         _CAUGHT_SESSIONS.add(key)
 
     def run():
-        sweep = _SWEEP_THREAD
-        if sweep is not None and sweep.is_alive():
-            sweep.join(timeout=1800)
-        from charts import scstrade
+        from charts import psx_intraday, scstrade
 
         if need_repair:
             try:
                 summary = scstrade.repair_history(
                     days=REPAIR_WINDOW_SESSIONS,
                     archive_dir=source.archive.root,
-                    today=today, progress=LOGGER.info)
+                    today=cutoff, progress=LOGGER.info)
             except Exception as exc:  # noqa: BLE001 - logged, never fatal
                 LOGGER.warning("session repair: %s: %s",
                                type(exc).__name__, exc)
@@ -564,6 +497,31 @@ def _repair_session(source, today, logger) -> None:
                     LOGGER.info("archive catch-up: banked %s, %s scrip(s), "
                                 "%s bar(s)", item["day"], item["symbols"],
                                 item["bars"])
+        try:
+            summary = scstrade.repair_missing_symbols(
+                days=REPAIR_WINDOW_SESSIONS,
+                archive_dir=source.archive.root,
+                eod_dir=source.eod.root,
+                today=cutoff, progress=LOGGER.info)
+        except Exception as exc:  # noqa: BLE001 - logged, never fatal
+            LOGGER.warning("symbol repair: %s: %s",
+                           type(exc).__name__, exc)
+        else:
+            for item in summary["written"]:
+                LOGGER.info("symbol repair: filled %s, %s scrip(s), "
+                            "%s bar(s)", item["day"], item["symbols"],
+                            item["bars"])
+            if summary["failed"]:
+                LOGGER.warning("symbol repair: feed failed for %s",
+                               ", ".join(summary["failed"]))
+        if source.archive.manifest(day) is None:
+            try:
+                sweep = psx_intraday.sweep(day,
+                                           archive_dir=source.archive.root)
+                LOGGER.info("intraday sweep %s: %s", stamp, sweep)
+            except Exception as exc:  # noqa: BLE001 - logged, never fatal
+                LOGGER.warning("intraday sweep %s: %s: %s", stamp,
+                               type(exc).__name__, exc)
         try:
             index_summary = scstrade.import_index_history(
                 days=REPAIR_WINDOW_SESSIONS,

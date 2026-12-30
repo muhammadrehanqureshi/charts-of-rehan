@@ -505,14 +505,12 @@ class PostMarketPriorityTest(unittest.TestCase):
                 mock.patch("charts.universe.refresh_members",
                            side_effect=fake_refresh), \
                 mock.patch("charts.eod.backfill", side_effect=fake_backfill), \
-                mock.patch.object(charts_app, "_sweep_session_prints") as sweep, \
                 mock.patch.object(charts_app, "_repair_session") as repair:
             charts_app._roll_eod_window(Source(), logging.getLogger("test"))
         first_call = next(item for item in order if isinstance(item, tuple))
         self.assertEqual(first_call, ("backfill", MONDAY, MONDAY))
         self.assertLess(order.index(first_call), order.index("members"))
         self.assertLess(order.index(first_call), order.index("index-bank"))
-        self.assertEqual(sweep.call_args.args[1], MONDAY)
         self.assertEqual(repair.call_args.args[1], MONDAY)
         self.assertTrue(store.read(MONDAY))
 

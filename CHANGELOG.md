@@ -15,6 +15,13 @@ versioned separately and only moves when a client can observe a difference.
 
 **Fixed**
 
+- The maintenance pass now re-banks archived days built from the exchange's
+  sparse intraday print series from the chart datafeed, because only the
+  datafeed carries the quiet minutes as zero-volume bars. It also fills a
+  traded scrip that an earlier import left out of an otherwise stored day,
+  without rewriting the day's other scrip files. The repair window covers 30
+  sessions, and the portal print sweep is now a fallback only when the
+  datafeed cannot bank the newest finished day before the next open.
 - The index minute store now fills archived sessions that have no recorder
   capture from the chart datafeed's own KSE100 and all-shares minutes. Before,
   only the broker feed's EXS-FEED frames filled `data/indices/`, so the 21 to

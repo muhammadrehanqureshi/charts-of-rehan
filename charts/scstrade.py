@@ -59,7 +59,7 @@ if str(ROOT) not in sys.path:
 
 from charts.archive import DEFAULT_ARCHIVE_DIR, SessionArchive  # noqa: E402
 from charts.contract import Bar  # noqa: E402
-from charts.eod import decade_start  # noqa: E402
+from charts.eod import EodStore, decade_start  # noqa: E402
 from charts import fetch  # noqa: E402
 from charts.indices import IndexStore  # noqa: E402
 from charts.resolutions import expected_minutes_for  # noqa: E402
@@ -519,6 +519,30 @@ def thin_sessions(days: int = 30, *, archive_dir: Path | str | None = None,
     return held
 
 
+def print_sessions(days: int = 30, *, archive_dir: Path | str | None = None,
+                   today: date | None = None) -> list[date]:
+    """Archived sessions built from the exchange's sparse print series.
+
+    That series carries only minutes with a trade, so a quiet scrip is thin
+    even when the day's busiest scrip filled every expected minute. The
+    datafeed carries carried zero-volume minutes, so these days are re-banked
+    whole when that series is available.
+    """
+    from charts import psx_intraday
+
+    archive = SessionArchive(archive_dir or DEFAULT_ARCHIVE_DIR)
+    now = today or law.now_karachi().date()
+    held: list[date] = []
+    for text in sorted(archive.days())[-max(1, days):]:
+        day = date.fromisoformat(text)
+        if day >= now:
+            continue
+        manifest = archive.manifest(day) or {}
+        if manifest.get("source") == psx_intraday.SOURCE:
+            held.append(day)
+    return held
+
+
 def missing_sessions(days: int = CATCHUP_WINDOW_SESSIONS, *,
                      archive_dir: Path | str | None = None,
                      today: date | None = None) -> list[date]:
@@ -589,8 +613,10 @@ def repair_history(*, days: int = 30, symbols: list[str] | None = None,
     already whole is never touched, and a run with nothing thin fetches
     nothing.
     """
-    thin = thin_sessions(days, archive_dir=archive_dir, share=share,
-                         today=today)
+    thin = sorted(set(thin_sessions(days, archive_dir=archive_dir, share=share,
+                                    today=today))
+                  | set(print_sessions(days, archive_dir=archive_dir,
+                                      today=today)))
     if not thin:
         if progress:
             progress(f"no thin session in the newest {days}")
@@ -603,6 +629,142 @@ def repair_history(*, days: int = 30, symbols: list[str] | None = None,
                              today=today, progress=progress)
     return {"thin": [day.isoformat() for day in thin],
             "written": summary["written"]}
+
+
+def missing_traded_symbols(days: int = 30, *,
+                           archive_dir: Path | str | None = None,
+                           eod_dir: Path | str | None = None,
+                           today: date | None = None) -> dict[str, list[date]]:
+    """Traded symbol-days that are absent from an archived session.
+
+    The daily rows are the exchange's own record that a scrip traded with
+    volume above zero. When an archived day exists but has no file for such
+    a scrip, that scrip's chart is missing a session the exchange held. Days
+    built from the sparse print series are left to the whole-day repair,
+    because re-banking them replaces every scrip at once.
+    """
+    from charts import psx_intraday
+
+    archive = SessionArchive(archive_dir or DEFAULT_ARCHIVE_DIR)
+    eod = EodStore(eod_dir or (ROOT / "data" / "eod"))
+    now = today or law.now_karachi().date()
+    wanted = set(universe())
+    days_list: list[date] = []
+    for text in sorted(archive.days()):
+        day = date.fromisoformat(text)
+        if day < now and law.session_bands(day):
+            days_list.append(day)
+    days_list = days_list[-max(1, days):]
+    missing: dict[str, list[date]] = {}
+    for day in days_list:
+        manifest = archive.manifest(day) or {}
+        if manifest.get("source") == psx_intraday.SOURCE:
+            continue
+        held = set(archive.symbols(day))
+        for symbol, row in eod.read(day).items():
+            name = str(symbol).strip().upper()
+            if name not in wanted or name in held:
+                continue
+            try:
+                volume = float(row.get("v") or 0)
+            except (TypeError, ValueError):
+                volume = 0.0
+            if volume > 0:
+                missing.setdefault(name, []).append(day)
+    return {name: sorted(items) for name, items in sorted(missing.items())}
+
+
+def repair_missing_symbols(days: int = 30, *,
+                           symbols: list[str] | None = None,
+                           archive_dir: Path | str | None = None,
+                           stage_dir: Path | str | None = None,
+                           eod_dir: Path | str | None = None,
+                           today: date | None = None,
+                           progress=None) -> dict:
+    """Fill traded symbol-days absent from already archived sessions.
+
+    Only the missing scrips are fetched, grouped per symbol across their
+    missing days, then merged into each existing day. The other symbols
+    already in that day are left untouched. A feed that holds no rows for a
+    requested scrip-day leaves the day honestly absent and is reported.
+    """
+    missing = missing_traded_symbols(days, archive_dir=archive_dir,
+                                     eod_dir=eod_dir, today=today)
+    if symbols is not None:
+        wanted = {item.strip().upper() for item in symbols
+                  if item and item.strip()}
+        missing = {name: items for name, items in missing.items()
+                   if name in wanted}
+    if not missing:
+        if progress:
+            progress(f"no missing traded symbol in the newest {days}")
+        return {"missing": {}, "written": [], "empty": [], "failed": []}
+    if progress:
+        progress(f"missing traded symbol(s): {len(missing)}")
+    archive = SessionArchive(archive_dir or DEFAULT_ARCHIVE_DIR)
+    stage = Path(stage_dir or (ROOT / "data" / "import_stage")) / "missing_symbols"
+    if stage.exists():
+        shutil.rmtree(stage)
+    stage.mkdir(parents=True, exist_ok=True)
+    empty: list[str] = []
+    failed: list[str] = []
+    staged: dict[date, list[str]] = {}
+    try:
+        for index, name in enumerate(sorted(missing), 1):
+            wanted_days = missing[name]
+            try:
+                rows = fetch_minutes(name, wanted_days[0], wanted_days[-1])
+            except Exception as exc:  # noqa: BLE001 - one scrip is not the pass
+                failed.append(name)
+                if progress:
+                    progress(f"{name}: {type(exc).__name__}: {exc}")
+                continue
+            stored = 0
+            for day in wanted_days:
+                bars = session_bars(rows, day)
+                if bars:
+                    _stage(stage, name, day, bars)
+                    staged.setdefault(day, []).append(name)
+                    stored += len(bars)
+            if not stored:
+                empty.append(name)
+            if progress and (index % 25 == 0 or index == len(missing)):
+                progress(f"{index}/{len(missing)} missing scrips checked")
+        written: list[dict] = []
+        for day in sorted(staged):
+            new_bars: dict[str, list[Bar]] = {}
+            for name in staged[day]:
+                path = stage / name / f"{day.isoformat()}.jsonl"
+                bars: list[Bar] = []
+                for line in path.read_text(encoding="utf-8").splitlines():
+                    text = line.strip()
+                    if not text:
+                        continue
+                    row = json.loads(text)
+                    bars.append(Bar.build(t=row["t"], o=row["o"], h=row["h"],
+                                          l=row["l"], c=row["c"],
+                                          v=row.get("v", 0)))
+                new_bars[name] = bars
+            note = (f"filled {len(new_bars)} traded scrip(s) the earlier "
+                    f"import omitted: {', '.join(sorted(new_bars))}")
+            result = archive.add_symbols(
+                day, new_bars,
+                notes=["supplemented from the chart datafeed", note])
+            added = sum(len(bars) for bars in new_bars.values())
+            written.append({"day": day.isoformat(),
+                            "symbols": len(new_bars), "bars": added})
+            if progress:
+                progress(f"filled {result.day}: {len(new_bars)} scrip(s), "
+                         f"{added} bar(s)")
+    finally:
+        shutil.rmtree(stage, ignore_errors=True)
+    return {
+        "missing": {name: [day.isoformat() for day in items]
+                    for name, items in missing.items()},
+        "written": written,
+        "empty": empty,
+        "failed": failed,
+    }
 
 
 def import_history(symbols: list[str] | None = None, *, days: int = 20,
