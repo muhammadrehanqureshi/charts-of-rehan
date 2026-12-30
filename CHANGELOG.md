@@ -43,6 +43,8 @@ versioned separately and only moves when a client can observe a difference.
 
 **Changed**
 
+- The `data-backup/` snapshots now include the repaired 2026-12-18 and
+  2026-12-24 sessions and the scrips filled into the November archive days.
 - The `data-backup/` snapshots now include the 2026-12-21 to 2026-12-24
   sessions, with the exchange's daily rows and the datafeed's minute archive.
 - The maintenance pass now banks finished sessions the archive is missing,
