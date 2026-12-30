@@ -368,6 +368,107 @@ class SessionArchive:
             tape, capture=None, force=True,
             built_at=datetime.now().astimezone().isoformat(timespec="seconds"))
 
+    def add_symbols(self, day: date | str, bars_by_symbol: dict[str, list[Bar]],
+                    *, source: str = "manual import",
+                    notes: list[str] | None = None) -> ArchivedSession:
+        """Add missing scrips to an archived day without rewriting the rest.
+
+        A day imported from the datafeed can miss a scrip the exchange traded
+        while every other scrip is already stored. Rewriting the whole day
+        for each missing scrip would churn the disk, so only the new symbol
+        files are written and the manifest is updated around them.
+        """
+        day_date = date.fromisoformat(_day_text(day))
+        existing = self.manifest(day_date)
+        if existing is None:
+            raise ValueError(f"{day_date.isoformat()} is not archived yet")
+        added: dict[str, list[Bar]] = {}
+        for raw_symbol, bars in bars_by_symbol.items():
+            symbol = raw_symbol.strip().upper()
+            if not symbol or not bars:
+                continue
+            ordered = sorted(bars, key=lambda bar: bar.t)
+            previous = None
+            for bar in ordered:
+                moment = datetime.fromisoformat(bar.t)
+                if moment.date() != day_date:
+                    raise ValueError(
+                        f"bar {bar.t} is not on {day_date.isoformat()}")
+                if bar.t == previous:
+                    raise ValueError(
+                        f"two bars share one timestamp: {bar.t}")
+                previous = bar.t
+            added[symbol] = ordered
+        if not added:
+            summary = self.summary(day_date)
+            assert summary is not None
+            return summary
+
+        symbol_files = {
+            name: dict(facts) for name, facts in
+            (existing.get("symbol_files") or {}).items()
+        }
+        added_bars = 0
+        added_priced = 0
+        added_carried = 0
+        for symbol in sorted(added):
+            rows = [
+                SimpleNamespace(
+                    timestamp=datetime.fromisoformat(bar.t),
+                    open=bar.o, high=bar.h, low=bar.l, close=bar.c,
+                    volume=bar.v, prints=0, carried=False)
+                for bar in added[symbol]
+            ]
+            lines: list[str] = []
+            for row in rows:
+                lines.append(_bar_to_row(row))
+                if row.carried:
+                    added_carried += 1
+                else:
+                    added_priced += 1
+            text = "\n".join(lines) + "\n"
+            path = self.symbol_path(day_date, symbol)
+            _atomic_write_text(path, text)
+            digest = hashlib.sha256(text.encode("utf-8")).hexdigest()
+            symbol_files[symbol] = {"bars": len(rows), "sha256": digest}
+            added_bars += len(rows)
+
+        old_first = existing.get("first_observation")
+        new_first = min(datetime.fromisoformat(bar.t)
+                        for bars in added.values() for bar in bars)
+        first_observation = old_first
+        if not first_observation or new_first.isoformat(timespec="seconds") < old_first:
+            first_observation = new_first.isoformat(timespec="seconds")
+        all_notes = [str(note) for note in (existing.get("notes") or [])]
+        all_notes.extend(str(note) for note in (notes or []))
+        session = dict(existing.get("session") or {})
+        if session:
+            session["symbols"] = len(symbol_files)
+        manifest = {
+            "archive_version": existing.get("archive_version", ARCHIVE_VERSION),
+            "day": _day_text(day_date),
+            "source": existing.get("source") or source,
+            "capture": existing.get("capture"),
+            "built_at": datetime.now().astimezone().isoformat(timespec="seconds"),
+            "builds": int(existing.get("builds", 0)) + 1,
+            "symbols": len(symbol_files),
+            "bars": int(existing.get("bars", 0)) + added_bars,
+            "priced_bars": int(existing.get("priced_bars", 0)) + added_priced,
+            "carried_bars": int(existing.get("carried_bars", 0)) + added_carried,
+            "volume_available": bool(existing.get("volume_available")
+                                     or any(bar.v > 0 for bars in added.values()
+                                            for bar in bars)),
+            "first_observation": first_observation,
+            "notes": all_notes,
+            "session": session,
+            "symbol_files": symbol_files,
+        }
+        _atomic_write_text(self.manifest_path(day_date),
+                           json.dumps(manifest, indent=2, sort_keys=True) + "\n")
+        summary = self.summary(day_date)
+        assert summary is not None
+        return summary
+
     def write(self, tape, *, capture: dict | None = None,
               force: bool = False, built_at: str = "") -> ArchivedSession:
         """Archive one built session, symbol by symbol.

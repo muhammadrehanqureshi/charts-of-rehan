@@ -166,8 +166,10 @@ The service runs the same check on startup and every 15 minutes. A session
 whose capture stopped before the close is thin against the session law, and it
 is re-banked on its own; a finished session missing from the archive (for
 example after the machine was off) is banked from the datafeed in the same
-pass. A day that is already whole is never rewritten, and a window with
-nothing missing makes no network request.
+pass. A day built from the exchange's sparse print series is replaced whole
+from the datafeed, and a traded scrip left out of a stored day is filled in
+without touching the other scrips. A day that is already whole is never
+rewritten, and a window with nothing missing makes no network request.
 
 The portal backfill is paced and stops honestly when the portal refuses. The
 exchange's history endpoint answered a 2016 date during this review, so a

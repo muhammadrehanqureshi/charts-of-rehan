@@ -12,9 +12,10 @@ from unittest import mock
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from charts import scstrade  # noqa: E402
+from charts import psx_intraday, scstrade  # noqa: E402
 from charts.archive import SessionArchive  # noqa: E402
 from charts.contract import Bar  # noqa: E402
+from charts.eod import EodStore  # noqa: E402
 from charts.indices import IndexStore  # noqa: E402
 from charts.resolutions import expected_minutes_for  # noqa: E402
 
@@ -81,6 +82,62 @@ class RepairTest(unittest.TestCase):
                     days=1, archive_dir=archive.root,
                     stage_dir=Path(directory) / "stage", today=DATE_AFTER)
             self.assertEqual(summary, {"thin": [], "written": []})
+
+    def test_a_print_series_day_is_repaired_whole_from_the_datafeed(self):
+        with tempfile.TemporaryDirectory() as directory:
+            archive = SessionArchive(Path(directory) / "archive")
+            minutes = expected_minutes_for(DAY)
+            archive.write_import(
+                DAY, "PRL", [_bar(stamp) for stamp in minutes],
+                source=psx_intraday.SOURCE)
+            self.assertEqual(scstrade.session_share(archive, DAY), 1.0)
+            self.assertEqual(scstrade.print_sessions(
+                1, archive_dir=archive.root, today=DATE_AFTER), [DAY])
+            rows = _rows(DAY)
+            with mock.patch.object(scstrade, "fetch_minutes",
+                                   return_value=rows):
+                summary = scstrade.repair_history(
+                    days=1, symbols=["PRL", "OGDC"],
+                    archive_dir=archive.root,
+                    stage_dir=Path(directory) / "stage", today=DATE_AFTER)
+            self.assertEqual(summary["thin"], [DAY.isoformat()])
+            self.assertEqual([item["day"] for item in summary["written"]],
+                             [DAY.isoformat()])
+            self.assertEqual(archive.manifest(DAY).get("source"),
+                             scstrade.SOURCE)
+            self.assertEqual(len(archive.read(DAY, "OGDC")), len(minutes))
+
+    def test_a_missing_traded_scrip_is_merged_without_dropping_others(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            archive = SessionArchive(root / "archive")
+            archive.write_import(DAY, "PRL", [_bar(stamp)
+                                              for stamp in expected_minutes_for(DAY)])
+            eod = EodStore(root / "eod")
+            eod.save(DAY, [
+                {"symbol": "PRL", "o": 100.0, "h": 100.0,
+                 "l": 100.0, "c": 100.0, "v": 100.0},
+                {"symbol": "OGDC", "o": 100.0, "h": 100.0,
+                 "l": 100.0, "c": 100.0, "v": 200.0},
+                {"symbol": "QUIET", "o": 100.0, "h": 100.0,
+                 "l": 100.0, "c": 100.0, "v": 0.0},
+            ])
+            missing = scstrade.missing_traded_symbols(
+                1, archive_dir=archive.root, eod_dir=eod.root,
+                today=DATE_AFTER)
+            self.assertEqual(missing, {"OGDC": [DAY]})
+            rows = _rows(DAY)
+            with mock.patch.object(scstrade, "fetch_minutes",
+                                   return_value=rows) as fetch:
+                summary = scstrade.repair_missing_symbols(
+                    1, archive_dir=archive.root,
+                    stage_dir=root / "stage", eod_dir=eod.root,
+                    today=DATE_AFTER, symbols=["OGDC", "QUIET"])
+            fetch.assert_called_once_with("OGDC", DAY, DAY)
+            self.assertEqual([item["day"] for item in summary["written"]],
+                             [DAY.isoformat()])
+            self.assertEqual(set(archive.symbols(DAY)), {"OGDC", "PRL"})
+            self.assertEqual(archive.verify(DAY), [])
 
 
 class CatchUpTest(unittest.TestCase):
