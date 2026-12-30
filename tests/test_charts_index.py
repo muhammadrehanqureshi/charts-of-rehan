@@ -35,6 +35,7 @@ sys.path.insert(0, str(ROOT))
 
 from src.data import index_feed  # noqa: E402
 
+from charts import scstrade  # noqa: E402
 from charts.adapters.tape import (  # noqa: E402
     INDEX_KSE100, SOURCE_INDEX, SOURCE_INDEX_PROXY, TapeSource,
 )
@@ -79,12 +80,14 @@ class IndexFeedCase(unittest.TestCase):
             encoding="utf-8")
         return self.capture
 
-    def source(self, clock: datetime = MONDAY_1100) -> TapeSource:
+    def source(self, clock: datetime = MONDAY_1100,
+               venue_fill: bool = False) -> TapeSource:
         return TapeSource(clock=lambda: clock,
                           capture_dirs=(self.captures,),
                           archive_dir=self.tmp / "archive",
                           eod_dir=self.tmp / "eod",
-                          indices_dir=self.tmp / "indices")
+                          indices_dir=self.tmp / "indices",
+                          venue_fill=venue_fill)
 
     @staticmethod
     def stamps(minutes: int) -> list[str]:
@@ -315,6 +318,31 @@ class ServedIndexTest(IndexFeedCase):
         text = " ".join(source.notes("KSE100", day=MONDAY))
         self.assertIn("chart datafeed", text)
         self.assertNotIn("EXS-FEED", text)
+
+    def test_a_late_capture_is_filled_from_the_datafeed_and_keeps_its_tail(self):
+        self.write_captures(exs_frame("10/12/2026 10:59:34 AM", 166900.0))
+        minutes = expected_minutes_for(MONDAY)
+        cutoff = datetime(2026, 10, 12, 10, 59, tzinfo=KARACHI)
+        venue_minutes = [moment for moment in minutes if moment < cutoff]
+        rows = [(str(int(moment.timestamp())), 1000.0 + offset,
+                 1000.0 + offset, 1000.0 + offset, 1000.0 + offset, 1)
+                for offset, moment in enumerate(venue_minutes)]
+        closed = [moment for moment in minutes if moment < MONDAY_1100]
+        source = self.source(venue_fill=True)
+        with mock.patch.object(scstrade, "fetch_index_minutes",
+                               return_value=rows) as fetch:
+            served = source.history("KSE100", "1m", day=MONDAY)
+            again = source.history("KSE100", "1m", day=MONDAY)
+        self.assertEqual(len(served), len(closed))
+        self.assertEqual(served[0].t, closed[0].isoformat())
+        self.assertEqual(served[-1].t, cutoff.isoformat())
+        self.assertEqual(served[-1].c, 166900.0)
+        self.assertEqual(served[-2].c, 1000.0 + len(venue_minutes) - 1)
+        self.assertEqual(len(again), len(closed))
+        fetch.assert_called_once_with("KSE 100", MONDAY, MONDAY)
+        text = " ".join(source.notes("KSE100", day=MONDAY))
+        self.assertIn("chart datafeed", text)
+        self.assertIn("EXS-FEED", text)
 
     def test_the_daily_rung_chains_the_days_the_captures_hold(self):
         # Two minutes on Monday and one capture on Tuesday: a 1W or 1D fold

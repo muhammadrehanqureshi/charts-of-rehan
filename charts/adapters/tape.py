@@ -572,6 +572,10 @@ class TapeSource:
         #: its own high or low, per session and symbol. The notes consult this
         #: before repeating a caveat the fill has already answered.
         self._venue_fill: dict[tuple[str, str], tuple[int, int]] = {}
+        #: The chart datafeed's own index minutes for a session, per index.
+        #: A chart opened on a session the recorder joined late holds the
+        #: venue's complete morning here, refreshed at most once a minute.
+        self._index_venue: dict[tuple[str, str], tuple[float, list[Bar]]] = {}
     # ------------------------------------------------------- configuration
     @property
     def archive(self) -> SessionArchive:
@@ -2598,7 +2602,50 @@ class TapeSource:
                 return rows[-1].c
         return None
 
-    def _exchange_index_minutes(self, session: date) -> dict[str, list[Bar]]:
+    def _index_venue_grid(self, name: str, session: date, *, fetch: bool
+                          ) -> list[Bar]:
+        """The chart datafeed's own index minutes for one session, cached.
+
+        Read only by a chart that asks for the index and only while the
+        session's grid has a closed minute missing. A forming session asks
+        again at most once a minute; a finished day is kept once.
+        """
+        key = (session.isoformat(), name)
+        now = time.monotonic()
+        with self._venue_lock:
+            cached = self._index_venue.get(key)
+            if cached is not None and (
+                    not fetch or self.session_finished(session)
+                    or now - cached[0] < self.VENUE_REFRESH_SECONDS):
+                return list(cached[1])
+        if not fetch or not self._venue_fill_enabled:
+            return []
+        feed_symbol = scstrade.INDEX_FEED_SYMBOLS.get(name)
+        if not feed_symbol:
+            return []
+        try:
+            rows = scstrade.fetch_index_minutes(feed_symbol, session, session)
+            bars = scstrade.session_bars(rows, session)
+        except (UpstreamError, OSError, ValueError):
+            return []
+        with self._venue_lock:
+            self._index_venue[key] = (time.monotonic(), list(bars))
+        return bars
+
+    def _merge_index_venue(self, venue: list[Bar], capture: list[Bar],
+                           stored: list[Bar]) -> tuple[list[Bar], bool]:
+        """Use the datafeed's minutes and keep any newer live capture bar."""
+        held = {bar.t: bar for bar in venue}
+        venue_times = set(held)
+        for bar in tuple(stored) + tuple(capture):
+            if bar.t not in held:
+                held[bar.t] = bar
+        used_capture = any(bar.t not in venue_times for bar in capture)
+        return sorted(held.values(), key=lambda bar: bar.t), used_capture
+
+    def _exchange_index_minutes(self, session: date, *, fetch: bool = False,
+                                names: Sequence[str] | None = None
+                                ) -> dict[str, list[Bar]]:
         """The exchange's own index minutes for a session.
 
         Built from the EXS-FEED frames the recorder banked and cached per
@@ -2606,61 +2653,71 @@ class TapeSource:
         session reads once. A stored day that holds more minutes than the
         capture's frames - the chart datafeed's complete day - wins over the
         capture, because a thin capture series is not the complete session.
+        When a chart asks for an index session whose closed minutes are not
+        all held, the datafeed's own minutes fill the gap and the live
+        capture keeps its newest forming minute.
         """
         day = session.isoformat()
         stored = self._indices.read(session)
         path = self.capture_for(session)
-        if path is None:
-            for name in stored:
-                self._index_origin[(day, name)] = "datafeed"
-            return stored
-        try:
-            stat = path.stat()
-        except OSError:
-            for name in stored:
-                self._index_origin[(day, name)] = "datafeed"
-            return stored
-        key = (day, str(path), stat.st_size, stat.st_mtime_ns)
-        cached = self._index_cache.get(day)
-        if cached is not None and cached[0] == key:
-            built = cached[1]
-        else:
-            built = {}
-            for name, rows in ((INDEX_KSE100,
-                                index_feed.minute_bars(path, session, INDEX_KSE100)),
-                               (INDEX_KMIALLSHR,
-                                index_feed.minute_bars(path, session, INDEX_KMIALLSHR))):
-                bars: list[Bar] = []
-                for row in rows:
-                    start = row["t"]
-                    if not ladder.in_session(start):
-                        continue
-                    bars.append(Bar.build(
-                        t=start, o=row["o"], h=row["h"], l=row["l"],
-                        c=row["c"], v=row["v"] or 0.0))
-                if bars:
-                    built[name] = bars
-            self._index_cache[day] = (key, built)
-            # A finished session is banked whole, once. Today's file is still
-            # growing, so its partial day is never written.
-            if built and self.session_finished(session):
-                try:
-                    self._indices.write(session, built)
-                except OSError:
-                    pass
+        built: dict[str, list[Bar]] = {}
+        if path is not None:
+            try:
+                stat = path.stat()
+            except OSError:
+                stat = None
+            if stat is not None:
+                key = (day, str(path), stat.st_size, stat.st_mtime_ns)
+                cached = self._index_cache.get(day)
+                if cached is not None and cached[0] == key:
+                    built = cached[1]
+                else:
+                    for name, rows in ((INDEX_KSE100,
+                                        index_feed.minute_bars(path, session, INDEX_KSE100)),
+                                       (INDEX_KMIALLSHR,
+                                        index_feed.minute_bars(path, session, INDEX_KMIALLSHR))):
+                        bars: list[Bar] = []
+                        for row in rows:
+                            start = row["t"]
+                            if not ladder.in_session(start):
+                                continue
+                            bars.append(Bar.build(
+                                t=start, o=row["o"], h=row["h"], l=row["l"],
+                                c=row["c"], v=row["v"] or 0.0))
+                        if bars:
+                            built[name] = bars
+                    self._index_cache[day] = (key, built)
+                    # A finished session is banked whole, once. Today's file
+                    # is still growing, so its partial day is never written.
+                    if built and self.session_finished(session):
+                        try:
+                            self._indices.write(session, built)
+                        except OSError:
+                            pass
+        fetch_names = set(names or ()) if fetch else set()
         answer: dict[str, list[Bar]] = {}
-        for name in sorted(set(built) | set(stored)):
+        for name in sorted(set(built) | set(stored) | fetch_names):
             from_capture = built.get(name) or []
             from_store = stored.get(name) or []
             if len(from_store) > len(from_capture):
-                answer[name] = from_store
-                self._index_origin[(day, name)] = "datafeed"
+                base = from_store
+                origin = "datafeed"
             elif from_capture:
-                answer[name] = from_capture
-                self._index_origin[(day, name)] = "capture"
-            elif from_store:
-                answer[name] = from_store
-                self._index_origin[(day, name)] = "datafeed"
+                base = from_capture
+                origin = "capture"
+            else:
+                base = from_store
+                origin = "datafeed"
+            if fetch and name in fetch_names and (
+                    not base or not self._grid_complete(session, base)):
+                venue = self._index_venue_grid(name, session, fetch=True)
+                if venue:
+                    base, used_capture = self._merge_index_venue(
+                        venue, from_capture, from_store)
+                    origin = "mixed" if used_capture else "datafeed"
+            if base:
+                answer[name] = base
+                self._index_origin[(day, name)] = origin
         return answer
 
     def _exchange_index(self, symbol: str, session: date,
@@ -2673,7 +2730,8 @@ class TapeSource:
         holds no index frames": the caller then says so and serves the
         computed proxy instead, labelled as a proxy.
         """
-        minutes = self._exchange_index_minutes(session)
+        minutes = self._exchange_index_minutes(session, fetch=True,
+                                               names=(symbol,))
         base = minutes.get(symbol)
         if not base:
             return None
@@ -2708,7 +2766,8 @@ class TapeSource:
                 days.add(banked)
         parts: list[Bar] = []
         for day in sorted(days):
-            minutes = self._exchange_index_minutes(day).get(symbol, [])
+            minutes = self._exchange_index_minutes(
+                day, fetch=True, names=(symbol,)).get(symbol, [])
             if minutes:
                 parts.extend(minutes)
         return ladder.aggregate(parts, resolution)
@@ -2966,6 +3025,14 @@ class TapeSource:
                         "change are the index frames' own numbers, at the "
                         "minute each frame arrived; frames stop when the "
                         "recorder stopped")
+                elif origin == "mixed":
+                    source_line = (
+                        f"the exchange's own published {symbol} level, from "
+                        "the chart datafeed's index minutes with the "
+                        "recorder's newest EXS-FEED frame")
+                    tail_line = (
+                        "the earlier minutes are the published index minutes, "
+                        "and the live tail is the frame the recorder banked")
                 else:
                     source_line = (
                         f"the exchange's own published {symbol} level, "
