@@ -2,16 +2,19 @@
 
 from __future__ import annotations
 
+import logging
 import sys
 import tempfile
 import unittest
 from datetime import date
 from pathlib import Path
+from types import SimpleNamespace
 from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
+from charts import app as charts_app  # noqa: E402
 from charts import psx_intraday, scstrade  # noqa: E402
 from charts.archive import SessionArchive  # noqa: E402
 from charts.contract import Bar  # noqa: E402
@@ -236,6 +239,79 @@ class CatchUpTest(unittest.TestCase):
 
 
 DATE_AFTER = date(2026, 12, 11)
+
+
+class AutomaticRepairTest(unittest.TestCase):
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(__import__("shutil").rmtree, self.tmp,
+                        ignore_errors=True)
+        self.archive = SessionArchive(self.tmp / "archive")
+        self.archive.write_import(DAY, "PRL", [_bar(
+            expected_minutes_for(DAY)[0].isoformat())])
+        self.eod = EodStore(self.tmp / "eod")
+        self.indices = SimpleNamespace(root=self.tmp / "indices")
+        self.source = SimpleNamespace(
+            archive=self.archive, eod=self.eod, _indices=self.indices)
+        self.addCleanup(charts_app._REPAIRED_SESSIONS.clear)
+        self.addCleanup(charts_app._CAUGHT_SESSIONS.clear)
+        self.addCleanup(setattr, charts_app, "_REPAIR_THREAD", None)
+        charts_app._REPAIRED_SESSIONS.clear()
+        charts_app._CAUGHT_SESSIONS.clear()
+        charts_app._REPAIR_THREAD = None
+
+    def test_late_capture_archive_is_retried_while_still_thin(self):
+        with mock.patch.object(
+                charts_app, "TapeSource", type(self.source)), \
+                mock.patch.object(scstrade, "thin_sessions",
+                                  side_effect=[[], [DAY]]) as thin, \
+                mock.patch.object(scstrade, "print_sessions",
+                                  return_value=[]), \
+                mock.patch.object(scstrade, "missing_sessions",
+                                  return_value=[]), \
+                mock.patch.object(scstrade, "repair_history",
+                                  return_value={"thin": [], "written": []}) \
+                as repair, \
+                mock.patch.object(scstrade, "repair_missing_symbols",
+                                  return_value={"written": [], "failed": [],
+                                                "empty": []}), \
+                mock.patch.object(scstrade, "import_index_history",
+                                  return_value={"written": [], "failed": []}):
+            logger = logging.getLogger("test")
+            charts_app._repair_session(self.source, DAY, logger)
+            charts_app._REPAIR_THREAD.join(timeout=5)
+            self.assertEqual(repair.call_count, 1)
+            charts_app._repair_session(self.source, DAY, logger)
+            charts_app._REPAIR_THREAD.join(timeout=5)
+            self.assertEqual(thin.call_count, 2)
+            self.assertEqual(repair.call_count, 2)
+
+    def test_catch_up_runs_before_the_thin_day_repair(self):
+        order: list[str] = []
+        with mock.patch.object(charts_app, "TapeSource",
+                               type(self.source)), \
+                mock.patch.object(scstrade, "thin_sessions",
+                                  return_value=[]), \
+                mock.patch.object(scstrade, "print_sessions",
+                                  return_value=[]), \
+                mock.patch.object(scstrade, "missing_sessions",
+                                  return_value=[DAY]), \
+                mock.patch.object(scstrade, "catch_up_history",
+                                  side_effect=lambda **_: (order.append("catch_up"),
+                                  {"missing": [], "written": []})[1]), \
+                mock.patch.object(scstrade, "repair_history",
+                                  side_effect=lambda **_: (order.append("repair"),
+                                  {"thin": [], "written": []})[1]), \
+                mock.patch.object(scstrade, "repair_missing_symbols",
+                                  return_value={"written": [], "failed": [],
+                                                "empty": []}), \
+                mock.patch.object(scstrade, "import_index_history",
+                                  return_value={"written": [], "failed": []}):
+            charts_app._repair_session(self.source, DAY,
+                                       logging.getLogger("test"))
+            charts_app._REPAIR_THREAD.join(timeout=5)
+        self.assertEqual(order, ["catch_up", "repair"])
 
 
 if __name__ == "__main__":
