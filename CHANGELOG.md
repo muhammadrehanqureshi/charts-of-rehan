@@ -15,6 +15,12 @@ versioned separately and only moves when a client can observe a difference.
 
 **Fixed**
 
+- A capture day archived on demand after the startup repair check could stay
+  thin until the next session, as 30 December did when a chart read built it
+  while the repair thread was already running. The pass now catches up missing
+  sessions before repairing thin days, checks the archive manifests every 15
+  minutes for a new thin or print day without rereading every scrip file, and
+  retries a failed repair on the next pass.
 - The maintenance pass now re-banks archived days built from the exchange's
   sparse intraday print series from the chart datafeed, because only the
   datafeed carries the quiet minutes as zero-volume bars. It also fills a

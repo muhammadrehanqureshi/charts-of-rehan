@@ -490,10 +490,21 @@ def session_share(archive: SessionArchive, day: date) -> float:
     expected = len(expected_minutes_for(day))
     if not expected:
         return 0.0
+    manifest = archive.manifest(day) or {}
+    files = manifest.get("symbol_files") or {}
+    best = 0
+    if isinstance(files, dict) and files:
+        for facts in files.values():
+            try:
+                held = int(facts.get("bars", 0))
+            except (AttributeError, TypeError, ValueError):
+                held = 0
+            if held > best:
+                best = held
+        return best / expected
     folder = archive.day_dir(day)
     if not folder.is_dir():
         return 0.0
-    best = 0
     for path in folder.glob("*.ndjson"):
         try:
             with path.open("r", encoding="utf-8") as handle:

@@ -438,11 +438,10 @@ def _repair_session(source, today, logger) -> None:
         if (today - day).days > 14:
             return  # a fortnight of holidays: nothing to repair, and no loop
     stamp = day.isoformat()
-    need_repair = stamp not in _REPAIRED_SESSIONS
-
     cutoff = min(day + timedelta(days=1),
                  sessions.law.now_karachi().date())
     missing: list[date] = []
+    thin: list[date] = []
     try:
         from charts import scstrade
 
@@ -452,6 +451,23 @@ def _repair_session(source, today, logger) -> None:
     except Exception as exc:  # noqa: BLE001 - retried on the next pass
         LOGGER.warning("archive catch-up: %s: %s",
                        type(exc).__name__, exc)
+    try:
+        from charts import scstrade
+
+        # A capture day can be archived on demand by a chart read after the
+        # first pass checked this session. Checking the manifests on every
+        # pass, and retrying while a thin or print day remains, heals it
+        # without a second full-universe pass on an ordinary day.
+        thin = sorted(set(scstrade.thin_sessions(
+            days=REPAIR_WINDOW_SESSIONS,
+            archive_dir=source.archive.root, today=cutoff))
+            | set(scstrade.print_sessions(
+                days=REPAIR_WINDOW_SESSIONS,
+                archive_dir=source.archive.root, today=cutoff)))
+    except Exception as exc:  # noqa: BLE001 - logged, retried next pass
+        LOGGER.warning("session repair check: %s: %s",
+                       type(exc).__name__, exc)
+    need_repair = stamp not in _REPAIRED_SESSIONS or bool(thin)
     key = tuple(item.isoformat() for item in missing)
     need_catchup = bool(key) and key not in _CAUGHT_SESSIONS
 
@@ -468,20 +484,8 @@ def _repair_session(source, today, logger) -> None:
     def run():
         from charts import psx_intraday, scstrade
 
-        if need_repair:
-            try:
-                summary = scstrade.repair_history(
-                    days=REPAIR_WINDOW_SESSIONS,
-                    archive_dir=source.archive.root,
-                    today=cutoff, progress=LOGGER.info)
-            except Exception as exc:  # noqa: BLE001 - logged, never fatal
-                LOGGER.warning("session repair: %s: %s",
-                               type(exc).__name__, exc)
-            else:
-                for item in summary["written"]:
-                    LOGGER.info("session repair: re-banked %s, %s scrip(s), "
-                                "%s bar(s)", item["day"], item["symbols"],
-                                item["bars"])
+        # Bank missing days first so any capture file for them is replaced by
+        # the whole datafeed day before the thin check looks at the archive.
         if need_catchup:
             try:
                 summary = scstrade.catch_up_history(
@@ -497,13 +501,29 @@ def _repair_session(source, today, logger) -> None:
                     LOGGER.info("archive catch-up: banked %s, %s scrip(s), "
                                 "%s bar(s)", item["day"], item["symbols"],
                                 item["bars"])
+        if need_repair:
+            try:
+                summary = scstrade.repair_history(
+                    days=REPAIR_WINDOW_SESSIONS,
+                    archive_dir=source.archive.root,
+                    today=cutoff, progress=LOGGER.info)
+            except Exception as exc:  # noqa: BLE001 - retry next pass
+                _REPAIRED_SESSIONS.discard(stamp)
+                LOGGER.warning("session repair: %s: %s",
+                               type(exc).__name__, exc)
+            else:
+                for item in summary["written"]:
+                    LOGGER.info("session repair: re-banked %s, %s scrip(s), "
+                                "%s bar(s)", item["day"], item["symbols"],
+                                item["bars"])
         try:
             summary = scstrade.repair_missing_symbols(
                 days=REPAIR_WINDOW_SESSIONS,
                 archive_dir=source.archive.root,
                 eod_dir=source.eod.root,
                 today=cutoff, progress=LOGGER.info)
-        except Exception as exc:  # noqa: BLE001 - logged, never fatal
+        except Exception as exc:  # noqa: BLE001 - retry next pass
+            _REPAIRED_SESSIONS.discard(stamp)
             LOGGER.warning("symbol repair: %s: %s",
                            type(exc).__name__, exc)
         else:
@@ -512,6 +532,7 @@ def _repair_session(source, today, logger) -> None:
                             "%s bar(s)", item["day"], item["symbols"],
                             item["bars"])
             if summary["failed"]:
+                _REPAIRED_SESSIONS.discard(stamp)
                 LOGGER.warning("symbol repair: feed failed for %s",
                                ", ".join(summary["failed"]))
         if source.archive.manifest(day) is None:
